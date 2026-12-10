@@ -1,244 +1,211 @@
-"""Streamlit chat UI for the medical research assistant."""
-
-from __future__ import annotations
-
-import re
+"""Interactive research workbench: execute, inspect, replay and export runs."""
+import json
+import importlib.util
 import sys
-from html import escape
 from pathlib import Path
+from uuid import uuid4
 
 import streamlit as st
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+from frontend.presentation import demo_run, flow_dot, public_state
+from config.settings import get_settings
 
-from agent.chat_service import ask_agent_with_progress, ensure_knowledge_base  # noqa: E402
-from config.settings import get_settings  # noqa: E402
-from llm.health import recent_failure  # noqa: E402
-
-
-SUGGESTIONS = {
-    ":material/experiment: 总结实验进度": "总结当前实验进度记录中 StereoVLA 和 LeWM 相关工作的主要结论",
-    ":material/picture_as_pdf: 询问 PDF": "In the LeWorldModel paper, how is CEM used for planning?",
-    ":material/newspaper: 生成日报": "generate daily brief",
-}
+st.set_page_config(page_title="Agent 实验台", page_icon=":material/science:", layout="wide")
+for key, default in {"runs": {}, "selected_run": None, "question": "", "active_run_id": ""}.items():
+    st.session_state.setdefault(key, default)
 
 
-def _inject_style() -> None:
-    st.markdown(
-        """
-        <style>
-        .block-container {
-            max-width: 1180px;
-            padding-top: 2.2rem;
-            padding-bottom: 5rem;
-        }
-        h1 {
-            font-size: 2rem !important;
-            line-height: 1.25 !important;
-            letter-spacing: 0 !important;
-        }
-        [data-testid="stSidebar"] h2,
-        [data-testid="stSidebar"] h3 {
-            font-size: 1.05rem !important;
-            line-height: 1.35 !important;
-            letter-spacing: 0 !important;
-        }
-        .stChatMessage h1,
-        .stChatMessage h2 {
-            font-size: 1.28rem !important;
-            line-height: 1.45 !important;
-            letter-spacing: 0 !important;
-        }
-        .stChatMessage h3 {
-            font-size: 1.08rem !important;
-            line-height: 1.45 !important;
-            letter-spacing: 0 !important;
-        }
-        .stChatMessage p,
-        .stChatMessage li {
-            font-size: 0.98rem !important;
-            line-height: 1.65 !important;
-        }
-        .stChatMessage code,
-        [data-testid="stCodeBlock"] code {
-            font-size: 0.9rem !important;
-        }
-        [data-testid="stCaptionContainer"] {
-            font-size: 0.86rem !important;
-        }
-        .agent-step {
-            padding: 0.48rem 0;
-            border-bottom: 1px solid rgba(49, 51, 63, 0.08);
-        }
-        .agent-step:last-child {
-            border-bottom: 0;
-        }
-        .agent-step-title {
-            font-size: 0.94rem;
-            font-weight: 650;
-            line-height: 1.4;
-        }
-        .agent-step-detail {
-            color: rgba(49, 51, 63, 0.72);
-            font-size: 0.88rem;
-            line-height: 1.55;
-            margin-top: 0.12rem;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+def remember(run):
+    st.session_state.runs[run["id"]] = run
+    while len(st.session_state.runs) > 10:
+        del st.session_state.runs[next(iter(st.session_state.runs))]
+    st.session_state.selected_run = run["id"]
 
 
-def _normalize_markdown_for_chat(text: str) -> str:
-    """Demote headings so model Markdown cannot dominate the chat page."""
-
-    def demote(match: re.Match[str]) -> str:
-        hashes = match.group(1)
-        return "#" * min(len(hashes) + 2, 6) + " "
-
-    return re.sub(r"^(#{1,6})\s+", demote, text.strip(), flags=re.MULTILINE)
-
-
-def _render_progress(records: list[dict]) -> None:
-    if not records:
-        st.caption("等待 Agent 开始执行。")
-        return
-
-    for index, item in enumerate(records, start=1):
-        title = escape(str(item.get("title", "步骤完成")))
-        detail = escape(str(item.get("detail", "")))
-        st.markdown(
-            f"""
-            <div class="agent-step">
-              <div class="agent-step-title">{index}. {title}</div>
-              <div class="agent-step-detail">{detail}</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+def render_overview(state):
+    runtime = state.get("runtime", {})
+    metrics = state.get("run_metrics", {})
+    limits = runtime.get("limits", {})
+    with st.container(horizontal=True):
+        st.metric("模型请求", metrics.get("llm_calls", runtime.get("llm_calls", "—")), border=True)
+        st.metric("工具动作", metrics.get("tool_calls", runtime.get("tool_calls", "—")), border=True)
+        st.metric("证据数量", len(state.get("retrieved_documents", [])) + len(state.get("research_results", [])), border=True)
+        seconds = metrics.get("latency_seconds")
+        st.metric("总耗时", f"{seconds:.1f} s" if seconds is not None else "—", border=True)
+    for key, label in (("llm_calls", "模型请求预算"), ("tool_calls", "工具动作预算")):
+        if key in limits:
+            count, maximum = runtime.get(key, 0), limits[key]
+            st.progress(min(1.0, count / max(1, maximum)), text=f"{label} · {count} / {maximum}")
+    st.graphviz_chart(flow_dot(state), width="stretch")
+    st.caption("蓝色表示下一执行位置；结束时标记结束节点。进度在节点完成后更新。")
 
 
-def _show_sidebar() -> None:
-    settings = get_settings()
-    with st.sidebar:
-        st.subheader("运行状态")
-        st.caption(f"LLM base：{settings.deepseek_base_url}")
-        st.caption(f"模型：{settings.llm_model}")
-
-        reason = recent_failure(settings.llm_failure_cooldown_seconds)
+def render_details(state, key):
+    answer_tab, plan_tab, tools_tab, evidence_tab, review_tab = st.tabs(["回答", "研究计划", "工具轨迹", "证据浏览", "审核结果"])
+    with answer_tab:
+        st.markdown(state.get("report") or "尚未生成回答。")
+        if state.get("report_error"):
+            st.warning(state["report_error"])
+        reason = state.get("run_metrics", {}).get("stop_reason")
         if reason:
-            st.warning(
-                "远程 LLM 最近调用失败，当前会优先走本地 fallback。"
-                "请检查模型名、中转服务可用模型或稍后重试。",
-                icon=":material/warning:",
-            )
-            with st.expander("最近失败摘要", expanded=False):
-                st.caption(reason or "未记录具体原因。")
-
-        if st.button("检查或构建知识库", icon=":material/database:"):
-            with st.spinner("正在检查知识库..."):
-                stats = ensure_knowledge_base()
-            if stats:
-                st.success(
-                    f"已构建索引：{stats['markdown_files']} 个文档，"
-                    f"{stats['chunks']} 个分块，新增 {stats['added']} 个向量。"
-                )
+            st.caption(f"停止原因：{reason}")
+    with plan_tab:
+        plan = state.get("plan", [])
+        if not plan:
+            st.caption("此阶段没有研究计划；ReAct 模式无需显式计划。")
+        for index, task in enumerate(plan, 1):
+            with st.container(border=True):
+                if isinstance(task, dict):
+                    st.markdown(f"**{task.get('id', index)} · {task.get('question', '')}**")
+                    st.caption("依赖：" + (", ".join(task.get("depends_on", [])) or "无") + "　信息源：" + ", ".join(task.get("sources", [])))
+                    st.write("完成条件：" + task.get("completion_condition", ""))
+                else:
+                    st.write(f"{index}. {task}")
+    with tools_tab:
+        trace = state.get("reasoning_trace", [])
+        if not trace:
+            st.caption("尚无工具调用。")
+        for index, item in enumerate(trace, 1):
+            with st.expander(f"{index:02d} · {item.get('action', '工具')} · {item.get('status', '已记录')}", expanded=index == len(trace)):
+                st.write(item.get("observation", ""))
+                st.json(item.get("arguments", {}))
+                st.caption(f"尝试次数：{item.get('attempts', '—')}　耗时：{item.get('latency_seconds', '—')} s")
+    with evidence_tab:
+        documents = [*state.get("retrieved_documents", []), *state.get("research_results", [])]
+        if not documents:
+            st.caption("尚未获取证据。")
+        else:
+            term = st.text_input("筛选证据", placeholder="输入文件名、标题或内容关键词", key=f"filter-{key}")
+            matches = [doc for doc in documents if term.casefold() in json.dumps(doc, ensure_ascii=False).casefold()]
+            for index, doc in enumerate(matches, 1):
+                title = doc.get("filename") or doc.get("title") or doc.get("name") or doc.get("source") or "资料"
+                with st.expander(f"{index}. {title}", expanded=len(matches) == 1):
+                    st.caption(f"来源 ID：{doc.get('source_id', '—')}　页码：{doc.get('page_start', '—')}")
+                    st.write(doc.get("content") or doc.get("summary") or doc.get("description") or doc.get("abstract") or "无文本摘要")
+                    url = doc.get("url") or doc.get("html_url")
+                    if isinstance(url, str) and url.startswith(("https://", "http://")):
+                        st.link_button("查看原始来源", url)
+                    st.json({k: doc[k] for k in ("memory_score", "fusion_score", "rerank_score") if k in doc})
+            if not matches:
+                st.caption("没有匹配的证据。")
+    with review_tab:
+        review, reflection = state.get("review", {}), state.get("reflection", {})
+        if not review and not reflection:
+            st.caption("尚未执行审核。")
+        else:
+            if reflection.get("passed"):
+                st.success("当前审核通过")
             else:
-                st.info("知识库已存在，无需重建。")
-
-        if st.button("清空对话", icon=":material/delete:"):
-            st.session_state.messages = []
-            st.rerun()
-
-        st.subheader("示例问题")
-        st.code("总结当前实验进度记录中 StereoVLA 和 LeWM 相关工作的主要结论")
-        st.code("In the LeWorldModel paper, how is CEM used for planning?")
-        st.code("generate daily brief")
+                st.warning("当前回答需要核查")
+            st.caption("自主模式使用模型审核；固定模式使用规则检查，均不等同于人工事实核验。")
+            st.json(review or reflection)
 
 
-st.set_page_config(
-    page_title="Medical Research Agent",
-    page_icon=":material/science:",
-    layout="wide",
-)
-_inject_style()
+st.title("Agent 实验台")
+st.caption("提出问题 → 观察执行 → 检查证据 → 回放决策")
+settings = get_settings()
+with st.sidebar:
+    st.subheader("实验设置")
+    mode = st.selectbox("执行模式", ["planned", "react", "fixed"], format_func=lambda x: {"planned": "规划式 ReAct", "react": "ReAct", "fixed": "固定工作流"}[x])
+    st.caption({"planned": "先拆解任务，再自主检索；证据不足时可重规划。", "react": "逐步选择工具，根据观察继续行动。", "fixed": "按预设工作流执行，用于基线对照。"}[mode])
+    st.caption(f"模型：{settings.llm_model}")
+    st.caption("API 凭据已配置" if settings.deepseek_api_key else "未配置 API：可先查看演示记录")
+    if settings.embedding_model != "hash" and importlib.util.find_spec("langchain_huggingface") is None:
+        st.warning("当前 Python 环境缺少语义检索依赖。演示可用；真实本地检索需要安装完整 requirements.txt。")
+    if st.button("体验演示记录", icon=":material/play_circle:", width="stretch"):
+        remember(demo_run())
+        st.rerun()
+    if st.button("清空会话记录", icon=":material/clear_all:", disabled=not st.session_state.runs):
+        st.session_state.runs = {}
+        st.session_state.selected_run = None
+        st.rerun()
+    st.caption("清空只移除界面记录，保留磁盘上的自主检查点。")
+    with st.expander("知识库与恢复"):
+        st.caption("使用项目现有知识库；构建操作只在点击后执行。")
+        if st.button("检查或构建知识库", icon=":material/database:"):
+            try:
+                from agent.chat_service import ensure_knowledge_base
+                with st.spinner("检查知识库…"):
+                    stats = ensure_knowledge_base()
+                st.success("知识库已就绪。" if not stats else f"索引已更新，新增 {stats.get('added', 0)} 条。")
+            except Exception as exc:
+                st.error(f"知识库检查失败：{type(exc).__name__}。请检查运行环境与向量库配置。")
+        with st.form("resume"):
+            resume_id = st.text_input("运行 ID", value=st.session_state.active_run_id)
+            resume = st.form_submit_button("恢复运行")
+        st.caption("恢复自主模式检查点，沿用原预算和截止时间。已完成运行只读取结果。")
+    st.caption("日报请求始终采用固定工作流。")
 
-st.title("Medical Research Agent")
-st.caption("面向个人实验记录、论文 PDF、每日 AI 简报和外部工具的交互式科研问答助手。")
+with st.container(border=True):
+    st.subheader("开始一次研究", anchor=False)
+    examples = {"实验进度": "总结本地实验进度记录中 StereoVLA 和 LeWM 的主要结论与待验证问题", "论文问答": "In the LeWorldModel paper, how is CEM used for planning?", "论文与代码": "查找 StereoVLA 相关论文和开源代码", "生成日报": "generate daily brief"}
+    with st.container(horizontal=True):
+        for label, question in examples.items():
+            if st.button(label):
+                st.session_state.question = question
+    with st.form("research"):
+        query = st.text_area("研究问题", key="question", height=100, placeholder="输入问题，或点击上方示例填入…")
+        submitted = st.form_submit_button("开始研究", type="primary", icon=":material/arrow_forward:")
+    st.caption("真实运行会调用配置的模型和工具；点击示例只填入问题。")
 
-st.session_state.setdefault("messages", [])
-
-_show_sidebar()
-
-if not st.session_state.messages:
-    selected = st.pills(
-        "可以先试试：",
-        list(SUGGESTIONS.keys()),
-        label_visibility="visible",
-    )
-    if selected:
-        st.session_state.pending_prompt = SUGGESTIONS[selected]
+output = st.empty()
+if submitted or resume:
+    if (not resume and not query.strip()) or (resume and not resume_id.strip()):
+        st.warning("请先填写问题或要恢复的运行 ID。")
+    elif not resume and mode != "fixed" and not settings.deepseek_api_key:
+        st.warning("自主模式需要 API 凭据；配置项目 .env 后重试，或先体验演示记录。")
+    else:
+        identity = resume_id.strip() if resume else uuid4().hex
+        st.session_state.active_run_id = identity
+        run = {"id": identity, "label": f"{mode} · {(query if not resume else identity)[:45]}", "demo": False, "steps": [], "state": {}, "error": ""}
+        try:
+            from agent.chat_service import ask_agent_with_progress
+            with st.status("Agent 正在执行", expanded=True) as status:
+                st.caption(f"运行 ID：{identity}")
+                for event in ask_agent_with_progress(query, mode=mode, run_id=identity, resume=resume):
+                    st.write(f"**{event.title}** · {event.detail}")
+                    if event.state is not None:
+                        snapshot = public_state(event.state)
+                        run["state"] = snapshot
+                        run["steps"].append({"title": event.title, "detail": event.detail, "state": snapshot})
+                        remember(run)
+                        with output.container():
+                            render_overview(snapshot)
+                status.update(label="运行结束", state="complete", expanded=False)
+        except Exception as exc:
+            run["error"] = f"运行中断（{type(exc).__name__}）。可通过运行 ID 恢复已保存的自主检查点。"
+        remember(run)
         st.rerun()
 
-for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
-        st.markdown(_normalize_markdown_for_chat(message["content"]))
-        progress = message.get("progress") or []
-        if message["role"] == "assistant" and progress:
-            with st.expander("过程回放", expanded=False):
-                _render_progress(progress)
-
-prompt = st.session_state.pop("pending_prompt", None)
-chat_prompt = st.chat_input(
-    "输入科研问题，或询问 data/papers 中的 PDF 内容",
-    submit_mode="disable",
-)
-prompt = prompt or chat_prompt
-
-if prompt:
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.markdown(prompt)
-
-    progress_records: list[dict] = []
-    answer = ""
-
-    with st.chat_message("assistant"):
-        st.markdown("### 执行过程")
-        progress_placeholder = st.empty()
-        answer_placeholder = st.empty()
-
-        try:
-            with progress_placeholder.container(border=True):
-                _render_progress(progress_records)
-
-            for event in ask_agent_with_progress(prompt):
-                if event.kind == "progress":
-                    progress_records.append({"title": event.title, "detail": event.detail})
-                    with progress_placeholder.container(border=True):
-                        _render_progress(progress_records)
-                else:
-                    answer = event.answer
-                    progress_records.append({"title": event.title, "detail": event.detail})
-                    with progress_placeholder.container(border=True):
-                        _render_progress(progress_records)
-                    answer_placeholder.markdown(_normalize_markdown_for_chat(answer))
-
-        except Exception as exc:
-            answer = f"Agent error: {exc}"
-            progress_records.append({"title": "运行失败", "detail": str(exc)})
-            with progress_placeholder.container(border=True):
-                _render_progress(progress_records)
-            answer_placeholder.error(answer)
-
-    st.session_state.messages.append(
-        {
-            "role": "assistant",
-            "content": answer,
-            "progress": progress_records,
-        }
-    )
+if st.session_state.runs:
+    ids = list(reversed(st.session_state.runs))
+    labels = {identity: st.session_state.runs[identity]["label"] for identity in ids}
+    selected = st.selectbox("本次会话的运行记录（最多 10 条）", ids, key="selected_run", format_func=labels.__getitem__)
+    run = st.session_state.runs[selected]
+    if run["demo"]:
+        st.info("演示记录 · 合成证据与预设步骤，没有调用模型，不计入真实性能评测。", icon=":material/info:")
+    if run["error"]:
+        st.error(run["error"])
+    st.caption(f"运行 ID：{run['id']}")
+    steps = run["steps"]
+    if steps:
+        selected_step = st.select_slider("执行回放", options=list(range(len(steps))), value=len(steps)-1, format_func=lambda i: f"{i+1:02d} · {steps[i]['title']}", key=f"replay-{selected}")
+        state = steps[selected_step]["state"]
+        st.caption(steps[selected_step]["detail"])
+    else:
+        state = run["state"]
+    render_overview(state)
+    render_details(state, selected)
+    with st.container(horizontal=True):
+        st.download_button("导出运行记录", json.dumps(run, ensure_ascii=False, indent=2), file_name=f"agent-{selected}.json", mime="application/json", icon=":material/download:")
+        st.download_button("导出最终回答", run["state"].get("report", ""), file_name=f"answer-{selected}.md", mime="text/markdown")
+    st.caption("导出包含问题、证据和公开执行记录，不包含模型内部推理或历史记忆。")
+else:
+    with st.container(border=True):
+        st.markdown("### 让每一步研究都可检查")
+        st.write("运行后，这里会展示流程图、预算用量、研究计划、工具轨迹、证据与审核结果。")
+        st.caption("想先了解界面？点击侧栏的「体验演示记录」。")

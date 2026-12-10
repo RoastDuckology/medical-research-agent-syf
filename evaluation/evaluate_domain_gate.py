@@ -66,7 +66,7 @@ def _run_case(case: dict[str, Any], top_k: int) -> dict[str, Any]:
         "category": case.get("category", ""),
         "is_ood": is_ood,
         "max_score": max_score,
-        "hit@5": float(metrics.get("hit@5", 0.0)),
+        "hit@5": float(metrics.get("hit@5") or 0.0),
         "retrieved_count": len(retrieved),
     }
 

@@ -9,6 +9,7 @@ DEFAULT_TOPICS = [
     "vision language action model",
     "radiology foundation model",
 ]
+
 TOP_VENUE_HINTS = [
     "Nature Medicine",
     "Nature Biomedical Engineering",

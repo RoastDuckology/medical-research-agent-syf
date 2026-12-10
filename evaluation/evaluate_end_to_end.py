@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from agent.chat_service import ask_agent
+from evaluation.isolation import isolated_evaluation
 from agent.nodes.planner_node import planner_node
 from rag.retriever import retrieve_documents
 
@@ -54,9 +55,11 @@ def main() -> None:
         cases = [case for case in cases if case.get("task_type") == args.task_scope]
     if args.limit > 0:
         cases = cases[: args.limit]
-    results = [_evaluate_case(case, args.top_k, args.offline) for case in cases]
+    with isolated_evaluation():
+        results = [_evaluate_case(case, args.top_k, args.offline) for case in cases]
     payload = json.dumps(
         {
+            "metric_version": "2.0",
             "case_count": len(results),
             "mode": "offline" if args.offline else "agent",
             "task_scope": args.task_scope,
@@ -79,7 +82,7 @@ def _evaluate_case(case: dict[str, Any], top_k: int, offline: bool) -> dict[str,
             answer, state = _offline_answer(case, top_k)
         else:
             response = ask_agent(case["query"])
-            answer, state = response.answer, response.state
+            answer, state = response.state.get("report", ""), response.state
         metrics = _score_answer(case, answer, state)
         return {
             "id": case.get("id", ""),
@@ -100,11 +103,11 @@ def _evaluate_case(case: dict[str, Any], top_k: int, offline: bool) -> dict[str,
             "expected_tool": case.get("expected_tool", ""),
             "latency_seconds": time.perf_counter() - started_at,
             "task_completion": 0.0,
-            "answer_correctness": None,
-            "answer_completeness": None,
-            "citation_accuracy": None,
+            "answer_term_coverage": None,
+            "answer_term_completeness": None,
+            "citation_filename_match": None,
             "citation_coverage": None,
-            "groundedness": None,
+            "evidence_term_coverage": None,
             "refusal_accuracy": 0.0,
             "route_accuracy": 0.0,
             "tool_selection_accuracy": 0.0,
@@ -177,6 +180,11 @@ def _score_answer(case: dict[str, Any], answer: str, state: dict[str, Any]) -> d
 
     selected_tools = list(state.get("selected_tools", []))
     trace_actions = [str(item.get("action", "")) for item in state.get("reasoning_trace", [])]
+    aliases = {"search_local_knowledge": "local_rag_only", "read_source_context": "local_rag_only",
+               "search_arxiv": "arxiv", "search_github": "github"}
+    selected_tools = [aliases.get(tool, tool) for tool in selected_tools]
+    selected_tools = [tool for tool in selected_tools if tool != "local_rag_only"]
+    trace_actions = [aliases.get(action, action) for action in trace_actions]
     trace_valid = _trace_valid(expected_tool, selected_tools, trace_actions)
     tool_valid = _tool_valid(expected_tool, selected_tools, trace_actions)
     route_valid = _route_valid(case, state)
@@ -194,21 +202,21 @@ def _score_answer(case: dict[str, Any], answer: str, state: dict[str, Any]) -> d
     if task_type == "workflow":
         return {
             **common,
-            "answer_correctness": None,
-            "answer_completeness": None,
-            "citation_accuracy": None,
+            "answer_term_coverage": None,
+            "answer_term_completeness": None,
+            "citation_filename_match": None,
             "citation_coverage": None,
-            "groundedness": None,
+            "evidence_term_coverage": None,
             "error_types": [],
         }
 
     scored = {
         **common,
-        "answer_correctness": _ratio(sum(term_hits), len(required_terms)) if answerable and required_terms else None,
-        "answer_completeness": _ratio(sum(term_hits), len(required_terms)) if answerable and required_terms else None,
-        "citation_accuracy": _ratio(sum(citation_hits), len(required_citations)) if required_citations else None,
+        "answer_term_coverage": _ratio(sum(term_hits), len(required_terms)) if answerable and required_terms else None,
+        "answer_term_completeness": _ratio(sum(term_hits), len(required_terms)) if answerable and required_terms else None,
+        "citation_filename_match": _ratio(sum(citation_hits), len(required_citations)) if required_citations else None,
         "citation_coverage": _ratio(sum(cited_term_hits), len(required_terms)) if required_terms else None,
-        "groundedness": _ratio(sum(grounded_hits), len(required_terms)) if answerable and required_terms else None,
+        "evidence_term_coverage": _ratio(sum(grounded_hits), len(required_terms)) if answerable and required_terms else None,
     }
     scored["error_types"] = _classify_errors(
         answerable=answerable,
@@ -225,13 +233,14 @@ def _score_answer(case: dict[str, Any], answer: str, state: dict[str, Any]) -> d
 
 def _trace_valid(expected_tool: str, selected_tools: list[str], trace_actions: list[str]) -> bool:
     if not expected_tool or expected_tool == "local_rag":
-        return not selected_tools or "local_rag_only" in trace_actions
+        return not selected_tools and "local_rag_only" in trace_actions
     expected_parts = [part for part in expected_tool.split("+") if part]
-    return all(part in selected_tools or any(part in action for action in trace_actions) for part in expected_parts)
+    return set(selected_tools) == set(expected_parts) and all(part in trace_actions for part in expected_parts)
 
 
 def _tool_valid(expected_tool: str, selected_tools: list[str], trace_actions: list[str]) -> bool:
-    return _trace_valid(expected_tool, selected_tools, trace_actions)
+    expected = [] if not expected_tool or expected_tool == "local_rag" else expected_tool.split("+")
+    return set(expected) == set(selected_tools)
 
 
 def _route_valid(case: dict[str, Any], state: dict[str, Any]) -> bool:
@@ -348,11 +357,11 @@ def _aggregate(results: list[dict[str, Any]]) -> dict[str, float]:
         return {}
     keys = [
         "task_completion",
-        "answer_correctness",
-        "answer_completeness",
-        "citation_accuracy",
+        "answer_term_coverage",
+        "answer_term_completeness",
+        "citation_filename_match",
         "citation_coverage",
-        "groundedness",
+        "evidence_term_coverage",
         "refusal_accuracy",
         "route_accuracy",
         "tool_selection_accuracy",

@@ -25,6 +25,10 @@ def retrieve_documents(
     domain_guard: bool | None = None,
     candidate_k: int | None = None,
     rerank: bool = False,
+    fusion: str = "weighted",
+    reranker_backend: str = "lexical",
+    paper_id: str = "",
+    recency: bool = True,
 ) -> list[dict[str, Any]]:
     """Retrieve relevant document chunks from the local RAG database."""
 
@@ -52,6 +56,10 @@ def retrieve_documents(
         min_score=settings.retrieval_min_score if min_score is None else float(min_score),
         candidate_k=candidate_k,
         rerank=rerank,
+        fusion=fusion,
+        reranker_backend=reranker_backend,
+        paper_id=paper_id,
+        recency=recency,
     )
     results = pipeline.retrieve(normalized_query, expand=expand)
     if not results:

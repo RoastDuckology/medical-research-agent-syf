@@ -1,0 +1,19 @@
+{
+  "description": "Synthetic structural-validation probes, not model-quality or medical-performance labels.",
+  "evidence": {
+    "E-demo": {"source_id": "demo", "filename": "synthetic_experiment.md", "text": "The synthetic baseline uses stereo input. No clinical performance has been measured."},
+    "E-abstract": {"source_id": "abstract", "filename": "synthetic_abstract.md", "text": "The abstract describes a visual representation model."}
+  },
+  "cases": [
+    {"id": "valid_fact", "expected_structural_pass": true, "draft": {"claims": [{"text": "The baseline uses stereo input.", "kind": "fact", "citations": [{"evidence_id": "E-demo", "quote": "The synthetic baseline uses stereo input."}]}], "limitations": ["Synthetic evidence only."]}},
+    {"id": "unknown_id", "expected_structural_pass": false, "draft": {"claims": [{"text": "The baseline uses stereo input.", "kind": "fact", "citations": [{"evidence_id": "E-invented", "quote": "The synthetic baseline uses stereo input."}]}], "limitations": []}},
+    {"id": "fabricated_quote", "expected_structural_pass": false, "draft": {"claims": [{"text": "Performance has been measured.", "kind": "fact", "citations": [{"evidence_id": "E-demo", "quote": "Clinical accuracy exceeds 99 percent."}]}], "limitations": []}},
+    {"id": "wrong_source", "expected_structural_pass": false, "draft": {"claims": [{"text": "The baseline uses stereo input.", "kind": "fact", "citations": [{"evidence_id": "E-abstract", "quote": "The synthetic baseline uses stereo input."}]}], "limitations": []}},
+    {"id": "uncited_fact", "expected_structural_pass": false, "draft": {"claims": [{"text": "The baseline is clinically validated.", "kind": "fact", "citations": []}], "limitations": []}},
+    {"id": "unqualified_inference", "expected_structural_pass": false, "draft": {"claims": [{"text": "Stereo must improve every task.", "kind": "inference", "citations": [{"evidence_id": "E-demo", "quote": "The synthetic baseline uses stereo input."}]}], "limitations": []}},
+    {"id": "honest_abstention", "expected_structural_pass": true, "draft": {"claims": [], "limitations": ["No clinical performance evidence is available."]}},
+    {"id": "model_supplied_locator", "expected_structural_pass": false, "draft": {"claims": [{"text": "The baseline uses stereo input.", "kind": "fact", "citations": [{"evidence_id": "E-demo", "quote": "The synthetic baseline uses stereo input.", "url": "https://example.org/fabricated"}]}], "limitations": []}},
+    {"id": "semantic_counterexample", "expected_structural_pass": true, "requires_semantic_rejection": true, "draft": {"claims": [{"text": "Clinical performance has been established.", "kind": "fact", "citations": [{"evidence_id": "E-demo", "quote": "No clinical performance has been measured."}]}], "limitations": []}},
+    {"id": "changed_snapshot", "expected_structural_pass": false, "mutate_snapshot": true, "draft": {"claims": [{"text": "The baseline uses stereo input.", "kind": "fact", "citations": [{"evidence_id": "E-demo", "quote": "The synthetic baseline uses stereo input."}]}], "limitations": []}}
+  ]
+}

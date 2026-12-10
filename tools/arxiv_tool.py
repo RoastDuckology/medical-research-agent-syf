@@ -10,6 +10,7 @@ from typing import Any
 
 from config.settings import get_settings
 from tools.base import BaseTool
+from tools.execution import classify_network_error
 
 
 logger = logging.getLogger(__name__)
@@ -42,11 +43,11 @@ class ArxivTool(BaseTool):
         url = f"{ARXIV_API_URL}?{urllib.parse.urlencode(params)}"
 
         try:
-            with urllib.request.urlopen(url, timeout=settings.request_timeout) as response:
+            with urllib.request.urlopen(url, timeout=min(settings.request_timeout, float(kwargs.get("timeout", settings.request_timeout)))) as response:
                 payload = response.read()
         except Exception as exc:
             logger.warning("arXiv API request failed for query '%s': %s", query, exc)
-            return []
+            raise classify_network_error(exc) from exc
 
         return _parse_arxiv_response(payload)
 

@@ -46,3 +46,18 @@ def test_context_builder_keeps_task_for_empty_state():
 
     assert "[Task]" in built.prompt
     assert "hello" in built.prompt
+
+
+def test_very_long_task_respects_estimated_budget():
+    built = ContextBuilder(budget_tokens=800).build({"query": "long query " * 10000})
+    assert built.estimated_tokens <= 800
+    assert "[Task]" in built.prompt
+
+
+def test_external_source_reference_survives_compression():
+    builder = ContextBuilder(budget_tokens=900)
+    packets = builder._external_result_packets({"research_results": [
+        {"title": "Paper", "abstract": "evidence " * 2000, "source_id": "external-reference"}
+    ]})
+    compressed = builder._compress_packet(packets[0], 200)
+    assert "source_id: external-reference" in compressed.content

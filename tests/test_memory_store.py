@@ -3,6 +3,15 @@
 from memory.store import SQLiteMemoryStore
 
 
+def test_resumed_run_does_not_duplicate_memory(tmp_path):
+    store = SQLiteMemoryStore(tmp_path / "memory.sqlite3")
+    state = {"run_id": "same-run", "query": "StereoVLA", "report": "a"}
+    first = store.add_interaction(state)
+    second = store.add_interaction(state)
+    assert first == second
+    assert store.stats()["total"] == 1
+
+
 def test_memory_store_add_search_and_stats(tmp_path):
     db_path = tmp_path / "memory.sqlite3"
     store = SQLiteMemoryStore(db_path)

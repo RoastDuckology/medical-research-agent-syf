@@ -17,3 +17,9 @@ def get_llm() -> BaseLLM:
     if settings.deepseek_api_key:
         return DeepSeekLLM()
     return MockLLM()
+
+
+def get_chat_model():
+    """Create the tool-call adapter; credentials are checked before its first request."""
+    from llm.tool_chat import ToolChat
+    return ToolChat()

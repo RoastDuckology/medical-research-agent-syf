@@ -10,6 +10,7 @@ from typing import Any
 
 from config.settings import get_settings
 from tools.base import BaseTool
+from tools.execution import classify_network_error
 
 
 logger = logging.getLogger(__name__)
@@ -41,11 +42,11 @@ class GithubTool(BaseTool):
         request = urllib.request.Request(url, headers=_github_headers(settings.github_token))
 
         try:
-            with urllib.request.urlopen(request, timeout=settings.request_timeout) as response:
+            with urllib.request.urlopen(request, timeout=min(settings.request_timeout, float(kwargs.get("timeout", settings.request_timeout)))) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except Exception as exc:
             logger.warning("GitHub API request failed for query '%s': %s", query, exc)
-            return []
+            raise classify_network_error(exc) from exc
 
         return _parse_github_response(payload)
 

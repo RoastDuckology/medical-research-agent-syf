@@ -9,7 +9,10 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 
-load_dotenv()
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# Load this project's credentials, never a parent workspace's .env.
+# Explicit process environment variables retain priority.
+load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 
 @dataclass(frozen=True)

@@ -47,15 +47,16 @@ class SQLiteMemoryStore:
         memory_type = _memory_type_for(state)
         source_refs = _extract_source_refs(state)
         importance = _estimate_importance(state, source_refs)
+        run_id = state.get("run_id") or None
 
         with sqlite3.connect(self.db_path) as connection:
             cursor = connection.execute(
                 """
-                INSERT INTO memories (
+                INSERT OR IGNORE INTO memories (
                     created_at, memory_type, query, summary, source_refs,
-                    importance, raw_state_json
+                    importance, raw_state_json, run_id
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     datetime.now(timezone.utc).isoformat(),
@@ -65,8 +66,11 @@ class SQLiteMemoryStore:
                     json.dumps(source_refs, ensure_ascii=False),
                     importance,
                     json.dumps(_serializable_state(state), ensure_ascii=False),
+                    run_id,
                 ),
             )
+            if run_id:
+                return int(connection.execute("SELECT id FROM memories WHERE run_id = ?", (run_id,)).fetchone()[0])
             return int(cursor.lastrowid)
 
     def search(self, query: str, limit: int = 3) -> list[MemoryRecord]:
@@ -150,6 +154,10 @@ class SQLiteMemoryStore:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_memories_created_at ON memories(created_at)"
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(memories)")}
+            if "run_id" not in columns:
+                connection.execute("ALTER TABLE memories ADD COLUMN run_id TEXT")
+            connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_memories_run_id ON memories(run_id) WHERE run_id IS NOT NULL")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_memories_type ON memories(memory_type)"
             )

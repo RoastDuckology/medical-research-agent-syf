@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import shutil
 from functools import lru_cache
 from pathlib import Path
@@ -27,17 +28,23 @@ def create_or_load_vector_store() -> Chroma:
     return _cached_vector_store(
         settings.chroma_collection_name,
         str(settings.vector_db_path),
+        os.getenv("CHROMA_API_IMPL", "").strip(),
     )
 
 
 @lru_cache(maxsize=4)
-def _cached_vector_store(collection_name: str, persist_directory: str) -> Chroma:
+def _cached_vector_store(collection_name: str, persist_directory: str, api_impl: str = "") -> Chroma:
     """Return a cached Chroma client for Streamlit reruns and repeated queries."""
 
+    options = {}
+    if api_impl:
+        from chromadb.config import Settings
+        options["client_settings"] = Settings(chroma_api_impl=api_impl, anonymized_telemetry=False)
     return Chroma(
         collection_name=collection_name,
         embedding_function=get_embedding_model(),
         persist_directory=persist_directory,
+        **options,
     )
 
 

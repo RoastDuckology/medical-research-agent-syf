@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from agent.chat_service import ask_agent
+from evaluation.isolation import isolated_evaluation
 
 
 DEFAULT_CASES = Path("data/eval/qa_eval_cases.jsonl")
@@ -25,7 +26,8 @@ def main() -> None:
     cases = _load_cases(Path(args.cases))
     if args.limit > 0:
         cases = cases[: args.limit]
-    results = [_run_case(case) for case in cases]
+    with isolated_evaluation():
+        results = [_run_case(case) for case in cases]
     payload = json.dumps(
         {
             "case_count": len(results),
@@ -52,8 +54,8 @@ def _run_case(case: dict[str, Any]) -> dict[str, Any]:
         return {
             "query": query,
             "latency_seconds": time.perf_counter() - started_at,
-            "llm_call_count": 1,
-            "tool_call_count": len([item for item in trace if item.get("action") not in {"local_rag_only", "skip"}]),
+            "llm_call_count": state.get("run_metrics", {}).get("llm_calls"),
+            "tool_call_count": state.get("run_metrics", {}).get("tool_calls"),
             "context_estimated_tokens": int(context_summary.get("estimated_tokens", 0)),
             "context_budget_tokens": int(context_summary.get("budget_tokens", 0)),
             "context_packet_count": int(context_summary.get("packet_count", 0)),
@@ -98,7 +100,8 @@ def _percentile(sorted_values: list[float], percentile: int) -> float:
 
 
 def _mean(results: list[dict[str, Any]], key: str) -> float:
-    return sum(float(result.get(key, 0.0)) for result in results) / len(results)
+    values = [float(item[key]) for item in results if isinstance(item.get(key), (int, float))]
+    return sum(values) / len(values) if values else None
 
 
 def _load_cases(path: Path) -> list[dict[str, Any]]:

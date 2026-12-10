@@ -57,6 +57,7 @@ def collect_recent_arxiv_papers(
 
     return results
 
+
 def collect_recent_github_repositories(
     topics: list[str],
     days: int,

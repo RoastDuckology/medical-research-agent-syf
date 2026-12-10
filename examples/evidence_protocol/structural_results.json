@@ -1,0 +1,206 @@
+{
+  "suite": "evidence-protocol-v1",
+  "data_origin": "synthetic",
+  "model_mode": "none",
+  "cases_sha256": "90f18604b56ee4bf1d64c6045336e56526e85b0509eadb47d5e28ec18ba786f2",
+  "case_count": 10,
+  "matched_expectations": 10,
+  "semantic_accuracy": null,
+  "limitation": "Structural probes only; semantic_counterexample intentionally passes binding checks.",
+  "cases": [
+    {
+      "id": "valid_fact",
+      "expected_structural_pass": true,
+      "matches_expectation": true,
+      "requires_semantic_rejection": false,
+      "protocol": "evidence_v1",
+      "passed": true,
+      "issues": [],
+      "claim_count": 1,
+      "citation_count": 1,
+      "checks": [
+        "report_schema",
+        "visible_evidence_ids",
+        "verbatim_quotes",
+        "snapshot_integrity"
+      ],
+      "semantic_status": "not_evaluated"
+    },
+    {
+      "id": "unknown_id",
+      "expected_structural_pass": false,
+      "matches_expectation": true,
+      "requires_semantic_rejection": false,
+      "protocol": "evidence_v1",
+      "passed": false,
+      "issues": [
+        "claim_1:unknown_evidence"
+      ],
+      "claim_count": 1,
+      "citation_count": 1,
+      "checks": [
+        "report_schema",
+        "visible_evidence_ids",
+        "verbatim_quotes",
+        "snapshot_integrity"
+      ],
+      "semantic_status": "not_evaluated"
+    },
+    {
+      "id": "fabricated_quote",
+      "expected_structural_pass": false,
+      "matches_expectation": true,
+      "requires_semantic_rejection": false,
+      "protocol": "evidence_v1",
+      "passed": false,
+      "issues": [
+        "claim_1:quote_not_in_visible_evidence"
+      ],
+      "claim_count": 1,
+      "citation_count": 1,
+      "checks": [
+        "report_schema",
+        "visible_evidence_ids",
+        "verbatim_quotes",
+        "snapshot_integrity"
+      ],
+      "semantic_status": "not_evaluated"
+    },
+    {
+      "id": "wrong_source",
+      "expected_structural_pass": false,
+      "matches_expectation": true,
+      "requires_semantic_rejection": false,
+      "protocol": "evidence_v1",
+      "passed": false,
+      "issues": [
+        "claim_1:quote_not_in_visible_evidence"
+      ],
+      "claim_count": 1,
+      "citation_count": 1,
+      "checks": [
+        "report_schema",
+        "visible_evidence_ids",
+        "verbatim_quotes",
+        "snapshot_integrity"
+      ],
+      "semantic_status": "not_evaluated"
+    },
+    {
+      "id": "uncited_fact",
+      "expected_structural_pass": false,
+      "matches_expectation": true,
+      "requires_semantic_rejection": false,
+      "protocol": "evidence_v1",
+      "passed": false,
+      "issues": [
+        "invalid_report_schema"
+      ],
+      "claim_count": 0,
+      "citation_count": 0,
+      "checks": [
+        "report_schema",
+        "visible_evidence_ids",
+        "verbatim_quotes",
+        "snapshot_integrity"
+      ],
+      "semantic_status": "not_evaluated"
+    },
+    {
+      "id": "unqualified_inference",
+      "expected_structural_pass": false,
+      "matches_expectation": true,
+      "requires_semantic_rejection": false,
+      "protocol": "evidence_v1",
+      "passed": false,
+      "issues": [
+        "invalid_report_schema"
+      ],
+      "claim_count": 0,
+      "citation_count": 0,
+      "checks": [
+        "report_schema",
+        "visible_evidence_ids",
+        "verbatim_quotes",
+        "snapshot_integrity"
+      ],
+      "semantic_status": "not_evaluated"
+    },
+    {
+      "id": "honest_abstention",
+      "expected_structural_pass": true,
+      "matches_expectation": true,
+      "requires_semantic_rejection": false,
+      "protocol": "evidence_v1",
+      "passed": true,
+      "issues": [],
+      "claim_count": 0,
+      "citation_count": 0,
+      "checks": [
+        "report_schema",
+        "visible_evidence_ids",
+        "verbatim_quotes",
+        "snapshot_integrity"
+      ],
+      "semantic_status": "not_evaluated"
+    },
+    {
+      "id": "model_supplied_locator",
+      "expected_structural_pass": false,
+      "matches_expectation": true,
+      "requires_semantic_rejection": false,
+      "protocol": "evidence_v1",
+      "passed": false,
+      "issues": [
+        "invalid_report_schema"
+      ],
+      "claim_count": 0,
+      "citation_count": 0,
+      "checks": [
+        "report_schema",
+        "visible_evidence_ids",
+        "verbatim_quotes",
+        "snapshot_integrity"
+      ],
+      "semantic_status": "not_evaluated"
+    },
+    {
+      "id": "semantic_counterexample",
+      "expected_structural_pass": true,
+      "matches_expectation": true,
+      "requires_semantic_rejection": true,
+      "protocol": "evidence_v1",
+      "passed": true,
+      "issues": [],
+      "claim_count": 1,
+      "citation_count": 1,
+      "checks": [
+        "report_schema",
+        "visible_evidence_ids",
+        "verbatim_quotes",
+        "snapshot_integrity"
+      ],
+      "semantic_status": "not_evaluated"
+    },
+    {
+      "id": "changed_snapshot",
+      "expected_structural_pass": false,
+      "matches_expectation": true,
+      "requires_semantic_rejection": false,
+      "protocol": "evidence_v1",
+      "passed": false,
+      "issues": [
+        "claim_1:evidence_snapshot_changed"
+      ],
+      "claim_count": 1,
+      "citation_count": 1,
+      "checks": [
+        "report_schema",
+        "visible_evidence_ids",
+        "verbatim_quotes",
+        "snapshot_integrity"
+      ],
+      "semantic_status": "not_evaluated"
+    }
+  ]
+}

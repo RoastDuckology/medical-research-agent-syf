@@ -1,4 +1,11 @@
 .env
+.env.*
+!.env.example
+.venv_agent/
+.venv_hello8/
+.codex-build/
+deliverables/
+data/runs/
 .streamlit/secrets.toml
 .venv/
 __pycache__/

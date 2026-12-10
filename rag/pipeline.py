@@ -35,6 +35,10 @@ class RetrievalPipeline:
     min_score: float = 0.0
     candidate_k: int | None = None
     rerank: bool = False
+    fusion: str = "weighted"
+    reranker_backend: str = "lexical"
+    paper_id: str = ""
+    recency: bool = True
 
     def retrieve(self, query: str, expand: bool = True) -> list[dict[str, Any]]:
         normalized_query = query.strip()
@@ -42,6 +46,9 @@ class RetrievalPipeline:
             return []
 
         search_filter = _document_type_filter(self.document_types)
+        if self.paper_id:
+            paper_filter = {"arxiv_id": self.paper_id}
+            search_filter = {"$and": [search_filter, paper_filter]} if search_filter else paper_filter
         candidates = {}
         if self.enable_dense:
             candidates.update(self._dense_candidates(normalized_query, expand, search_filter))
@@ -58,11 +65,37 @@ class RetrievalPipeline:
             return []
 
         scored = [self._score_candidate(candidate) for candidate in candidates.values()]
+        if self.fusion == "rrf":
+            # Rank fusion does not assume comparable dense and BM25 score scales.
+            ranks = {}
+            for field in ("dense_similarity", "keyword_score"):
+                ordered = sorted(
+                    [(key, value) for key, value in candidates.items() if value.get(field, 0) > 0],
+                    key=lambda pair: pair[1][field], reverse=True,
+                )
+                for rank, (key, _) in enumerate(ordered, 1):
+                    ranks[key] = ranks.get(key, 0.0) + 1.0 / (60 + rank)
+            for item in scored:
+                item["fusion_score"] = ranks.get(_document_key(item["document"]), 0.0)
+                item["memory_score"] = item["score"] = final_memory_score(
+                    min(1.0, item["fusion_score"] * 61 / 2),
+                    timestamp=str(item["document"].metadata.get("date", "")) if self.recency else "",
+                    importance=item["importance"],
+                    half_life_days=_semantic_half_life_days(item["document"].metadata),
+                )
+        elif self.fusion != "weighted":
+            raise ValueError("Unknown fusion strategy")
         if self.min_score > 0:
             scored = [item for item in scored if float(item["memory_score"]) >= self.min_score]
         ranked = sorted(scored, key=lambda item: item["memory_score"], reverse=True)
         if self.rerank:
-            ranked = rerank_candidates(normalized_query, ranked[: self._candidate_k()], self.top_k)
+            if self.reranker_backend == "cross_encoder":
+                from rag.cross_encoder import cross_encoder_rerank
+                ranked = cross_encoder_rerank(normalized_query, ranked[: self._candidate_k()], self.top_k)
+            elif self.reranker_backend == "lexical":
+                ranked = rerank_candidates(normalized_query, ranked[: self._candidate_k()], self.top_k)
+            else:
+                raise ValueError("Unknown reranker backend")
         return [_format_retrieved(item) for item in ranked[: self.top_k]]
 
     def _dense_candidates(
@@ -130,7 +163,7 @@ class RetrievalPipeline:
         importance = _semantic_importance(document.metadata)
         memory_score = final_memory_score(
             base_similarity=base_similarity,
-            timestamp=str(document.metadata.get("date", "")),
+            timestamp=str(document.metadata.get("date", "")) if self.recency else "",
             importance=importance,
             half_life_days=_semantic_half_life_days(document.metadata),
         )
@@ -173,6 +206,8 @@ def _format_retrieved(item: dict[str, Any]) -> dict[str, Any]:
         "keyword_score": float(item["keyword_score"]),
         "importance": float(item["importance"]),
         "dense_distance": item.get("dense_distance", ""),
+        "fusion_score": item.get("fusion_score"),
+        "rerank_score": item.get("rerank_score"),
     }
 
 

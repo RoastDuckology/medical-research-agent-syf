@@ -8,6 +8,7 @@ from typing import Any
 
 from agent.state import ResearchState
 from context.packet import ContextPacket, estimate_tokens
+from evidence.schema import source_id
 
 
 DEFAULT_CONTEXT_BUDGET_TOKENS = 2800
@@ -40,12 +41,34 @@ class ContextBuilder:
     def __init__(self, budget_tokens: int = DEFAULT_CONTEXT_BUDGET_TOKENS) -> None:
         self.budget_tokens = max(800, int(budget_tokens))
 
-    def build(self, state: ResearchState) -> BuiltContext:
+    def build(self, state: ResearchState, *, output_requirements: str | None = None) -> BuiltContext:
         packets = self.gather(state)
+        if output_requirements is not None:
+            packets = [ContextPacket(p.source_type, p.title, output_requirements, p.relevance_score,
+                                     p.importance, p.metadata) if p.source_type == "output_requirements" else p
+                       for p in packets]
         selected = self.select(packets)
         prompt = self.structure(selected)
         if estimate_tokens(prompt) > self.budget_tokens:
             selected = self.compress(selected)
+            prompt = self.structure(selected)
+        # Enforce the estimator budget after headings and metadata are assembled.
+        # This is still an estimate, not a provider tokenizer guarantee.
+        while estimate_tokens(prompt) > self.budget_tokens:
+            removable = [p for p in selected if p.source_type not in {"role_policy", "task", "output_requirements"}]
+            if removable:
+                selected.remove(min(removable, key=lambda p: p.priority))
+            else:
+                longest = max(selected, key=lambda p: p.estimated_tokens)
+                if len(longest.content) < 2:
+                    break
+                shortened = ContextPacket(
+                    source_type=longest.source_type, title=longest.title,
+                    content=longest.content[:len(longest.content) // 2],
+                    relevance_score=longest.relevance_score, importance=longest.importance,
+                    metadata={**longest.metadata, "compressed": True},
+                )
+                selected[selected.index(longest)] = shortened
             prompt = self.structure(selected)
         return BuiltContext(
             prompt=prompt,
@@ -213,11 +236,16 @@ class ContextBuilder:
 
     def _rag_packets(self, state: ResearchState) -> list[ContextPacket]:
         packets: list[ContextPacket] = []
-        for document in state.get("retrieved_documents", []) or []:
+        for rank, document in enumerate(state.get("retrieved_documents", []) or [], start=1):
+            document = dict(document)
+            document["source_id"] = document.get("source_id") or source_id(document)
+            document["evidence_id"] = "E-" + document["source_id"]
             source = document.get("filename") or document.get("source", "local document")
             page = document.get("page_start", "")
             title = f"{source}" + (f" p.{page}" if page else "")
             provenance = [
+                f"evidence_id: {document['evidence_id']}",
+                f"source_id: {document.get('source_id', '')}",
                 f"file: {source}",
                 f"document_type: {document.get('document_type', '')}",
                 f"heading_path: {document.get('heading_path', '')}",
@@ -236,7 +264,8 @@ class ContextBuilder:
                     source_type="rag_evidence",
                     title=title,
                     content=content,
-                    relevance_score=float(document.get("memory_score", document.get("score", 0.4))),
+                    relevance_score=(1.0 / rank if document.get("rerank_score") is not None
+                                     else float(document.get("memory_score", document.get("score", 0.4)))),
                     importance=float(document.get("importance", 0.7)),
                     metadata=document,
                 )
@@ -260,12 +289,16 @@ class ContextBuilder:
     def _external_result_packets(self, state: ResearchState) -> list[ContextPacket]:
         packets: list[ContextPacket] = []
         for index, result in enumerate(state.get("research_results", []) or [], start=1):
+            result = dict(result)
+            result["source_id"] = result.get("source_id") or source_id(result)
+            result["evidence_id"] = "E-" + result["source_id"]
             title = result.get("title") or result.get("name") or result.get("type") or f"result {index}"
             packets.append(
                 ContextPacket(
                     source_type="external_result",
                     title=str(title),
-                    content=json.dumps(result, ensure_ascii=False, indent=2),
+                    content=(f"evidence_id: {result['evidence_id']}\nsource_id: {result.get('source_id', '')}\n"
+                             + json.dumps(result, ensure_ascii=False, indent=2)),
                     relevance_score=0.65,
                     importance=0.65 if result.get("url") or result.get("html_url") else 0.5,
                     metadata=result,
@@ -303,7 +336,7 @@ def _group_packets(packets: list[ContextPacket]) -> dict[str, list[ContextPacket
 
 
 def _preserved_metadata_lines(content: str) -> list[str]:
-    prefixes = ("file:", "document_type:", "heading_path:", "page:", "Source:", "refs:")
+    prefixes = ("evidence_id:", "source_id:", "file:", "document_type:", "heading_path:", "page:", "Source:", "refs:")
     lines = []
     for line in content.splitlines():
         if line.startswith(prefixes):

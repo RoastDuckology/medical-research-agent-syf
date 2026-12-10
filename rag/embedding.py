@@ -7,7 +7,6 @@ import math
 from functools import lru_cache
 
 from langchain_core.embeddings import Embeddings
-from langchain_huggingface import HuggingFaceEmbeddings
 
 from config.settings import get_settings
 from memory.scoring import tokenize_for_memory
@@ -50,6 +49,8 @@ def get_embedding_model() -> Embeddings:
         return HashEmbeddings()
 
     try:
+        from langchain_huggingface import HuggingFaceEmbeddings
+
         return HuggingFaceEmbeddings(
             model_name=settings.embedding_model,
             model_kwargs={"device": "cpu"},

@@ -1,0 +1,15 @@
+# Lightweight deterministic tests: no Torch / model download required.
+langgraph>=1,<2
+langgraph-checkpoint-sqlite>=3,<4
+langchain-chroma>=1,<2
+langchain-text-splitters>=1,<2
+pydantic>=2,<3
+python-dotenv
+requests
+pytest
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+httpx
+chroma-hnswlib==0.7.6; sys_platform == "win32"
+pypdf
+pdfplumber<0.11.5

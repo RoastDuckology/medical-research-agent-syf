@@ -20,6 +20,10 @@ class RetrievedDocument(TypedDict, total=False):
     dense_score: float
     keyword_score: float
     importance: float
+    source_id: str
+    evidence_id: str
+    page_start: int
+    page_end: int
 
 
 class ResearchState(TypedDict, total=False):
@@ -39,3 +43,11 @@ class ResearchState(TypedDict, total=False):
     reflection: dict
     progress: list[dict]
     context_summary: dict
+    execution_mode: str
+    run_id: str
+    runtime: dict
+    review: dict
+    run_metrics: dict
+    report_draft: dict
+    evidence_records: dict[str, dict]
+    citation_validation: dict

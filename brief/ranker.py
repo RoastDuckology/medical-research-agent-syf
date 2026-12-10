@@ -63,6 +63,7 @@ def _topic_match_bonus(item: BriefItem) -> float:
         return 2.0
     return 0.0
 
+
 def _recency_bonus(updated_at: str) -> float:
     if not updated_at:
         return 0.0

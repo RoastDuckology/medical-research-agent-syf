@@ -138,7 +138,9 @@ def _tool_call_success(actions: list[str], expected_tools: list[str], state: dic
         return "local_rag_only" in actions or not state.get("research_results")
     if expected_tools == ["daily_brief"]:
         return bool(state.get("research_results"))
-    return all(tool in actions for tool in expected_tools)
+    results = state.get("research_results", [])
+    return all(tool in actions and any(item.get("source") == tool and not item.get("degraded") for item in results)
+               for tool in expected_tools)
 
 
 def _aggregate(results: list[dict[str, Any]]) -> dict[str, float]:

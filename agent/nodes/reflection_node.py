@@ -9,6 +9,13 @@ def reflection_node(state: ResearchState) -> dict:
     """Review the generated report for source grounding and uncertainty handling."""
 
     report = state.get("report", "")
+    if state.get("citation_validation"):
+        validation = state["citation_validation"]
+        issues = list(validation["issues"])
+        if state.get("report_error"):
+            issues.append("Report generation or citation validation failed")
+        return {"reflection": {"passed": not issues, "issues": issues, "checks": validation["checks"],
+                               "semantic_verification": "not_evaluated_structural_checks_only"}}
     issues = _find_report_issues(state, report)
     reflection = {
         "passed": not issues,

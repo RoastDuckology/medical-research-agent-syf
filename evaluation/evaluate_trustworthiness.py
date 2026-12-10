@@ -89,7 +89,6 @@ def _evidence_blob(state: dict[str, Any]) -> str:
         parts.extend(str(value) for value in document.values())
     for result in state.get("research_results", []) or []:
         parts.extend(str(value) for value in result.values())
-    parts.append(str(state.get("report", "")))
     return "\n".join(parts)
 
 

@@ -22,6 +22,7 @@ def test_provider_uses_mock_without_deepseek_key(monkeypatch):
 
 def test_deepseek_llm_parses_chat_completion_response(monkeypatch):
     class FakeResponse:
+        status_code = 200
         text = ""
 
         def raise_for_status(self):

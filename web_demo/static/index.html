@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Medical AI · Research Studio</title><link rel="stylesheet" href="/workbench.css"></head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="Medical AI 首页"><span class="brand-mark"><i data-lucide="scan-line"></i></span><div>Medical AI<small>RESEARCH STUDIO</small></div></a>
+    <button id="new-run" class="new-run"><i data-lucide="plus"></i> 新建研究</button>
+    <nav aria-label="主导航">
+      <button class="nav-button active" data-view="research"><i data-lucide="messages-square"></i> 研究工作台</button>
+      <button class="nav-button" data-view="library"><i data-lucide="library"></i> 知识库 <span class="count">6</span></button>
+      <button class="nav-button" data-view="history"><i data-lucide="history"></i> 运行记录</button>
+    </nav>
+    <div class="sidebar-label">研究案例</div>
+    <div class="presets">
+      <button data-query="比较 StereoVLA 双目基线与遮挡实验，证据是否一致？"><span class="dot teal"></span>StereoVLA 实验复盘</button>
+      <button data-query="医疗视觉多模态对齐有哪些评估风险？"><span class="dot rose"></span>医疗视觉评估</button>
+      <button data-query="世界模型预测能否证明规划性能提升？"><span class="dot gold"></span>World Model 研究</button>
+    </div>
+    <div class="sidebar-bottom"><div class="workspace-avatar">SY</div><div>Personal research<small>LOCAL WORKSPACE</small></div><span class="local-dot"></span></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><div><i data-lucide="panel-left"></i><span class="breadcrumb">工作空间</span><span class="slash">/</span><strong id="page-name">研究工作台</strong></div><div class="topbar-right"><span class="connection"><span></span> LOCAL</span><span id="mode-badge" class="demo-badge">SYNTHETIC DEMO</span></div></header>
+    <main>
+      <section id="research-view" class="view">
+        <div class="page-heading"><div><p class="eyebrow"><span></span> MEDICAL AI RESEARCH ASSISTANT AGENT</p><h1>Research, with evidence<span>.</span></h1><p class="subtitle">研究工作台 <span class="subtitle-divider">/</span> 从资料到结论，保留每一步证据。</p></div><div class="heading-stamp"><i data-lucide="orbit"></i><span>RESEARCH<br>IN CONTEXT</span></div></div>
+        <div class="case-grid">
+          <button class="case-item" data-query="比较 StereoVLA 双目基线与遮挡实验，证据是否一致？"><span class="case-icon stereo"><i data-lucide="scan-eye"></i></span><span><small>01 / STEREO VISION</small><strong>双目视觉 · 实验复盘</strong></span><i data-lucide="arrow-up-right"></i></button>
+          <button class="case-item" data-query="医疗视觉多模态对齐有哪些评估风险？"><span class="case-icon medical"><i data-lucide="activity"></i></span><span><small>02 / MEDICAL VISION</small><strong>多模态对齐 · 评估风险</strong></span><i data-lucide="arrow-up-right"></i></button>
+          <button class="case-item" data-query="世界模型预测能否证明规划性能提升？"><span class="case-icon world"><i data-lucide="network"></i></span><span><small>03 / WORLD MODEL</small><strong>隐空间预测 · 证据边界</strong></span><i data-lucide="arrow-up-right"></i></button>
+        </div>
+        <div class="research-grid">
+          <div class="research-main">
+            <form id="query-form" class="query-box"><div class="composer-header"><label for="query"><i data-lucide="sparkles"></i> Research question</label><span id="composer-status">准备就绪</span></div><textarea id="query" maxlength="1000" rows="2" required>比较 StereoVLA 双目基线与遮挡实验，证据是否一致？</textarea><div class="query-bottom"><div class="query-options"><div class="mode-switch" role="group" aria-label="运行模式"><button type="button" data-mode="synthetic_demo" class="active">演示</button><button type="button" data-mode="live" id="live-mode" disabled title="在项目 .env 配置 API 后重启服务">DeepSeek</button></div><label class="limit-label" for="top-k"><i data-lucide="files"></i><select id="top-k" aria-label="证据数量"><option value="2">2 条证据</option><option value="3" selected>3 条证据</option><option value="4">4 条证据</option><option value="6">6 条证据</option></select></label><select id="strategy" class="hidden" aria-label="Agent 执行策略"><option value="planned">Planned</option><option value="react">ReAct</option><option value="fixed">Fixed</option></select></div><div class="query-actions"><button type="button" id="stop" class="secondary hidden">停止</button><button type="submit" id="submit" class="primary"><i data-lucide="arrow-up-right"></i> 开始研究</button></div></div><label class="consent hidden" id="consent-row"><input id="consent" type="checkbox">同意发送问题与合成资料给 API 提供方，并产生调用费用</label><div id="api-status" class="api-status">演示模式 · 不消耗 API · 不读取私人资料</div></form>
+            <div id="error" class="error hidden" role="alert"></div>
+            <div class="result-top"><div class="tabs" role="tablist" aria-label="研究结果"><button id="report-tab" role="tab" aria-selected="true" data-tab="report" class="selected">研究报告</button><button id="trace-tab" role="tab" aria-selected="false" data-tab="trace">执行记录 <span id="step-count">0</span></button></div><button id="download" class="icon-button" title="下载 Markdown 报告" aria-label="下载 Markdown 报告" disabled><i data-lucide="download"></i></button></div>
+            <div id="report-panel" role="tabpanel" aria-labelledby="report-tab"><div class="empty-state"><i data-lucide="scan-text"></i><h2>从一个研究问题开始</h2><p>6 份合成资料已就绪</p><div class="pipeline"><span>检索</span><i data-lucide="arrow-right"></i><span>证据绑定</span><i data-lucide="arrow-right"></i><span>结构校验</span></div></div></div>
+            <div id="trace-panel" class="hidden" role="tabpanel" aria-labelledby="trace-tab"><ol id="trace-list" class="trace-list"></ol><p class="muted">这里只展示执行事件，不展示模型内部思考。本演示不运行 LLM。</p></div>
+          </div>
+          <aside class="evidence-panel"><div class="panel-heading"><h2><i data-lucide="layers-2"></i> 证据阅读器</h2><span id="source-count" class="count">0</span></div><p class="panel-caption">EVIDENCE EXPLORER <span>只读来源</span></p><div class="evidence-map"><div><span>PROVENANCE MAP</span><span id="edge-count">0 LINKS</span></div><canvas id="provenance" role="img" aria-label="报告结论与来源的引用关系图"></canvas><div class="map-legend"><span>结论</span><span>引用关系</span><span>来源</span></div></div><div id="source-list"></div><div id="source-detail" class="source-detail"><div class="evidence-empty"><i data-lucide="text-search"></i><p>运行研究后查看原文证据</p></div></div></aside>
+        </div>
+      </section>
+      <section id="library-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">DEMO CORPUS</p><h1>研究知识库</h1><p class="subtitle">所有记录均为合成数据，不包含真实医疗信息。</p></div><button id="export-corpus" class="secondary"><i data-lucide="download"></i> 导出 JSON</button></div><label class="search-field"><i data-lucide="search"></i><input id="library-search" placeholder="搜索标题、主题或正文" aria-label="搜索知识库"></label><div id="library-list"></div></section>
+      <section id="history-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">SESSION RUNS</p><h1>运行记录</h1><p class="subtitle">仅保存在当前浏览器标签页，最多 20 条。</p></div><button id="clear-history" class="secondary"><i data-lucide="trash-2"></i> 清空记录</button></div><div id="history-list"></div></section>
+      <footer><span><i data-lucide="fingerprint"></i> EVIDENCE-FIRST RESEARCH</span><span>合成知识库 / 非临床系统 / 引用校验不等于事实核验</span></footer>
+    </main>
+  </div>
+</div>
+<script src="/vendor/lucide.min.js"></script><script type="module" src="/app.js"></script>
+</body></html>

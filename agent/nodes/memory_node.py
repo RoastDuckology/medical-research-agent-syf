@@ -1,6 +1,7 @@
 """Memory retrieval node backed by RAG plus local interaction memory."""
 
 from __future__ import annotations
+import os
 
 from agent.state import ResearchState
 from memory.store import SQLiteMemoryStore
@@ -67,7 +68,7 @@ def memory_node(state: ResearchState) -> dict:
             "importance": record.importance,
             "memory_score": record.memory_score,
         }
-        for record in SQLiteMemoryStore().search(query)
+        for record in (SQLiteMemoryStore().search(query) if os.getenv("MEMORY_READ_ENABLED", "1") == "1" else [])
     ]
     return {
         "retrieved_documents": results,

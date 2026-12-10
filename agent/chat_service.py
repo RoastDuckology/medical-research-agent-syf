@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
@@ -45,16 +46,17 @@ def ensure_knowledge_base() -> dict | None:
     return None
 
 
-def ask_agent(query: str) -> ChatResponse:
+def ask_agent(query: str, *, mode: str | None = None, run_id: str | None = None, resume: bool = False) -> ChatResponse:
     """Run one user question through the LangGraph assistant."""
 
-    initial_state = _initial_state(query)
-    final_state = invoke(initial_state)
+    initial_state = _initial_state(query) if not resume else {}
+    final_state = invoke(initial_state, mode=mode, run_id=run_id, resume=resume)
     _save_interaction_memory(final_state)
     return ChatResponse(answer=format_chat_answer(final_state), state=final_state)
 
 
-def ask_agent_with_progress(query: str) -> Iterator[ChatProgressEvent]:
+def ask_agent_with_progress(query: str, *, mode: str | None = None, run_id: str | None = None,
+                            resume: bool = False) -> Iterator[ChatProgressEvent]:
     """Run one question and yield public progress summaries as nodes finish."""
 
     yield ChatProgressEvent(
@@ -65,11 +67,13 @@ def ask_agent_with_progress(query: str) -> Iterator[ChatProgressEvent]:
 
     final_state: ResearchState | None = None
     progress_records: list[dict] = []
-    for node_name, update, current_state in stream_updates(_initial_state(query)):
+    for node_name, update, current_state in stream_updates(
+        {} if resume else _initial_state(query), mode=mode, run_id=run_id, resume=resume
+    ):
         title, detail = summarize_node_update(node_name, update, current_state)
         progress_records.append({"node": node_name, "title": title, "detail": detail})
         final_state = current_state
-        yield ChatProgressEvent(kind="progress", title=title, detail=detail)
+        yield ChatProgressEvent(kind="progress", title=title, detail=detail, state=current_state)
 
     if final_state is None:
         raise RuntimeError("Agent workflow did not produce a final state.")
@@ -79,7 +83,7 @@ def ask_agent_with_progress(query: str) -> Iterator[ChatProgressEvent]:
     yield ChatProgressEvent(
         kind="final",
         title="回答完成",
-        detail="已生成最终回答，并保存本轮交互记忆。",
+        detail="执行已结束；回答与审核结果可供查看。",
         state=final_state,
         answer=format_chat_answer(final_state),
     )
@@ -89,14 +93,22 @@ def format_chat_answer(state: ResearchState) -> str:
     """Format a concise chat answer from the final LangGraph state."""
 
     sections = [state.get("report", "").strip() or "Agent did not return a report."]
+    if state.get("run_id"):
+        sections.append(f"运行编号：`{state['run_id']}`；模式：`{state.get('execution_mode')}`")
 
     reflection = state.get("reflection")
     report_error = state.get("report_error")
     if reflection or report_error:
         status = "通过" if reflection and reflection.get("passed") else "需要注意"
+        verification = (reflection or {}).get("semantic_verification", "")
+        if reflection and reflection.get("passed"):
+            if verification == "not_evaluated_structural_checks_only":
+                status = "引用结构检查通过，未进行语义审核"
+            elif verification == "model_judgment_not_human_audit":
+                status = "模型审核通过，未进行人工核验"
         quality_lines = ["### 质量检查", "", f"- 状态：{status}"]
         if report_error:
-            quality_lines.append("- LLM：远程模型当前不可用，已使用本地 fallback。")
+            quality_lines.append("- LLM：模型调用或结构校验失败，请查看本次验证限制。")
         for issue in (reflection or {}).get("issues", []):
             quality_lines.append(f"- {issue}")
         sections.append("\n".join(quality_lines))
@@ -121,6 +133,16 @@ def summarize_node_update(
     state: ResearchState,
 ) -> tuple[str, str]:
     """Create a public, compact summary of one workflow node update."""
+
+    if node_name in {"initialize", "plan", "decide", "tool", "draft", "review", "finalize"}:
+        titles = {"initialize": "自主研究开始", "plan": "研究计划更新", "decide": "执行决策完成",
+                  "tool": "工具观察已记录", "draft": "回答草稿完成", "review": "证据与任务检查完成", "finalize": "研究结束"}
+        runtime = state.get("runtime", {})
+        detail = (f"运行 {state.get('run_id', '')}；模型请求 {runtime.get('llm_calls', 0)}；"
+                  f"工具动作 {runtime.get('tool_calls', 0)}；下一步 {runtime.get('next', '')}。")
+        if node_name == "tool" and state.get("reasoning_trace"):
+            detail += state["reasoning_trace"][-1]["observation"]
+        return titles[node_name], detail
 
     if node_name == "planner_node":
         tools = ", ".join(update.get("selected_tools", [])) or "本地 RAG"
@@ -208,6 +230,10 @@ def _initial_state(query: str) -> ResearchState:
 
 
 def _save_interaction_memory(final_state: ResearchState) -> None:
+    if os.getenv("MEMORY_WRITE_ENABLED", "1").lower() not in {"1", "true", "yes"}:
+        return
+    if final_state.get("report_error") or not final_state.get("reflection", {}).get("passed"):
+        return  # Failed research is retained in checkpoints, not promoted into factual memory.
     try:
         SQLiteMemoryStore().add_interaction(dict(final_state))
     except Exception as exc:  # pragma: no cover - memory must not break chat UX.

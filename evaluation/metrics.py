@@ -27,6 +27,13 @@ def evaluate_retrieval_case(
     no_relevant_expected = bool(case.get("no_relevant_expected")) or (
         not expected_sources and not expected_keywords and not expected_pages
     )
+    gold = case.get("relevant_evidence", [])
+    if gold and not case.get("no_relevant_expected"):
+        no_relevant_expected = False
+        relevant_ranks = [index for index, document in enumerate(retrieved_documents, 1)
+                          if any(_gold_matches(document, label) for label in gold)]
+    if no_relevant_expected:
+        relevant_ranks = []
     page_ranks = [
         index
         for index, document in enumerate(retrieved_documents, start=1)
@@ -37,15 +44,28 @@ def evaluate_retrieval_case(
         "question": case.get("question", ""),
         "category": case.get("category", ""),
         "first_relevant_rank": relevant_ranks[0] if relevant_ranks else None,
-        "mrr": 1.0 / relevant_ranks[0] if relevant_ranks else 0.0,
+        "mrr": None if no_relevant_expected else (1.0 / relevant_ranks[0] if relevant_ranks else 0.0),
         "retrieved_count": len(retrieved_documents),
         "false_positive": (1.0 if retrieved_documents else 0.0) if no_relevant_expected else None,
-        "pdf_page_hit": (1.0 if page_ranks else 0.0) if expected_pages else None,
+        "pdf_page_hit": (1.0 if relevant_ranks else 0.0) if expected_pages and not no_relevant_expected else None,
     }
     for k in k_values:
-        metrics[f"hit@{k}"] = 1.0 if any(rank <= k for rank in relevant_ranks) else 0.0
-        metrics[f"recall@{k}"] = metrics[f"hit@{k}"]
+        metrics[f"hit@{k}"] = None if no_relevant_expected else float(any(rank <= k for rank in relevant_ranks))
+        # Recall requires an explicitly enumerated relevant evidence set, not alternative source hints.
+        metrics[f"recall@{k}"] = (
+            sum(any(_gold_matches(doc, label) for doc in retrieved_documents[:k]) for label in gold) / len(gold)
+            if gold and not no_relevant_expected else None
+        )
     return metrics
+
+
+def _gold_matches(document: dict, label: dict) -> bool:
+    if not label.get("source"):
+        return False
+    return _is_relevant(document, [str(label["source"]).lower()], [],
+                        [int(label["page"])] if label.get("page") is not None else []) and (
+        "chunk_index" not in label or document.get("chunk_index") == label["chunk_index"]
+    )
 
 
 def citation_coverage(answer: str, required_points: list[str] | None = None) -> float:
