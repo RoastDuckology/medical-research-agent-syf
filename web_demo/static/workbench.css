@@ -1777,6 +1777,35 @@ mark {
   }
 }
 
+/* Keep the dense workbench readable on high-density displays. */
+html {
+  font-size: 16px;
+}
+
+body {
+  font-size: 15px;
+}
+
+.panel-caption,
+.tiny-label,
+.api-status,
+.run-footer,
+.step-icon + div small,
+.report-meta,
+.source-item small,
+.library-row small {
+  font-size: 11px;
+}
+
+.source-text,
+.claim p,
+.limitations p,
+.next-steps p,
+.library-content p {
+  font-size: 15px;
+  line-height: 1.75;
+}
+
 @media(prefers-reduced-motion:reduce) {
   * {
     transition: none !important;
