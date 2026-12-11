@@ -123,8 +123,10 @@ def _evaluate_planner_case(case: dict[str, Any]) -> dict[str, Any]:
         "expected_tools": expected_tools,
         "selected_tools": selected_tools,
         "tool_selection_correct": _bool_score(_same_tools(selected_tools, expected_tools)),
-        "tool_call_success": 1.0,
-        "task_completion": 1.0,
+        # Planner-only evaluation validates routing, not downstream execution.
+        "tool_call_success": None,
+        "task_completion": None,
+        "planner_validation": 1.0,
         "fallback_success": 1.0,
         "report_error": "",
         "latency_seconds": time.perf_counter() - started_at,
@@ -151,12 +153,15 @@ def _aggregate(results: list[dict[str, Any]]) -> dict[str, float]:
         "task_completion",
         "fallback_success",
         "latency_seconds",
+        "planner_validation",
     ]
     if not results:
         return {}
     return {
-        key: sum(float(result.get(key, 0.0)) for result in results) / len(results)
+        key: sum(float(result[key]) for result in results if isinstance(result.get(key), int | float)) /
+        max(1, len([result for result in results if isinstance(result.get(key), int | float)]))
         for key in keys
+        if any(isinstance(result.get(key), int | float) for result in results)
     }
 
 

@@ -34,8 +34,8 @@ Results:
 
 | ID | Area | Finding | Priority | Status |
 |---|---|---|---|---|
-| AUD-001 | Evaluation | `evaluation/evaluate_end_to_end.py::_offline_answer` reads `expected_tool` and appends it to the recorded reasoning trace. Offline execution can therefore encode the label into the trace being scored. | P0 | Open |
-| AUD-002 | Evaluation | Workflow scoring compares runtime routing with expected tools, but the planner-only path assigns tool-call success and task completion without executing tools. | P0 | Open |
+| AUD-001 | Evaluation | `evaluation/evaluate_end_to_end.py::_offline_answer` previously read `expected_tool` and appended it to the recorded reasoning trace. | P0 | Resolved in current follow-up |
+| AUD-002 | Evaluation | Workflow scoring compares runtime routing with expected tools, but the planner-only path previously assigned tool-call success and task completion without executing tools. | P0 | Resolved in current follow-up |
 | AUD-003 | Evaluation | Several metrics are lexical proxies. They are named as coverage or matching metrics in code, but historical result documents still contain broad `N/A` and semantic-quality language that needs a single result protocol. | P1 | Open |
 | AUD-004 | Evidence | Structured evidence IDs, source metadata, hashes, and citation binding already exist. A separate claim-evidence semantic verifier interface is not yet present. | P0 | Open |
 | AUD-005 | Evidence | The reflection path records semantic verification status, but the current protocol needs explicit `supported`, `contradicted`, `insufficient`, `not_evaluated`, and `verification_error` states. | P0 | Open |
@@ -55,5 +55,4 @@ Results:
 
 ## Phase 0 Boundary
 
-No Agent behavior, evaluation implementation, RAG algorithm, or dependency file was changed during this audit. The next implementation phase should start with the evaluation protocol and label-leakage regression tests before changing runtime behavior.
-
+The Phase 0 audit added this document and the improvement plan. The first evaluation-protocol follow-up removes execution-time reads of `expected_tool` and `answerable`, marks offline external tool execution as not executed, and adds regression coverage. No Agent runtime, RAG algorithm, or dependency file was changed.

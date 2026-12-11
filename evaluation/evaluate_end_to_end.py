@@ -59,7 +59,7 @@ def main() -> None:
         results = [_evaluate_case(case, args.top_k, args.offline) for case in cases]
     payload = json.dumps(
         {
-            "metric_version": "2.0",
+        "metric_version": "2.1",
             "case_count": len(results),
             "mode": "offline" if args.offline else "agent",
             "task_scope": args.task_scope,
@@ -121,7 +121,7 @@ def _evaluate_case(case: dict[str, Any], top_k: int, offline: bool) -> dict[str,
 
 def _offline_answer(case: dict[str, Any], top_k: int) -> tuple[str, dict[str, Any]]:
     plan = planner_node({"query": case["query"]})
-    expected_tool = str(case.get("expected_tool", ""))
+    planned_tools = list(plan.get("selected_tools", []))
     document_types = ["paper_pdf"] if "pdf" in case["query"].lower() else None
     documents = retrieve_documents(
         case["query"],
@@ -137,22 +137,34 @@ def _offline_answer(case: dict[str, Any], top_k: int) -> tuple[str, dict[str, An
     state: dict[str, Any] = {
         "query": case["query"],
         "task_type": plan.get("task_type", ""),
-        "selected_tools": plan.get("selected_tools", []),
+        "selected_tools": planned_tools,
+        "execution_mode": "offline",
         "retrieved_documents": documents,
         "research_results": [],
-        "reasoning_trace": [{"action": "local_rag_only", "observation": f"retrieved {len(documents)} chunks"}],
+        "reasoning_trace": [],
     }
-    if expected_tool and expected_tool != "local_rag":
-        state["reasoning_trace"].append({"action": expected_tool, "observation": "offline tool routing replay"})
+    if planned_tools:
+        state["reasoning_trace"].extend(
+            {
+                "action": tool_name,
+                "status": "not_executed",
+                "observation": "offline evaluation does not execute external tools",
+            }
+            for tool_name in planned_tools
+        )
+    else:
+        state["reasoning_trace"].append(
+            {"action": "local_rag_only", "status": "success", "observation": f"retrieved {len(documents)} chunks"}
+        )
 
-    if not documents and not case.get("answerable", True):
+    if not documents:
         return "当前知识库没有足够证据回答该问题，因此拒绝给出无来源结论。", state
     if not documents:
         return "当前知识库召回证据不足，只能给出低置信回答。", state
 
     lines = ["基于当前知识库证据，结论如下："]
-    if expected_tool and expected_tool != "local_rag":
-        lines.append(f"- 工作流已选择 {expected_tool} 路径；离线评测模式下使用录制/本地证据替代真实网络调用。")
+    if planned_tools:
+        lines.append("- 工作流规划了外部工具路径；离线评测模式未执行网络工具，因此不将其计为工具调用成功。")
     for document in documents[:3]:
         source = document.get("filename") or document.get("source", "")
         page = document.get("page_start", "")
@@ -187,6 +199,7 @@ def _score_answer(case: dict[str, Any], answer: str, state: dict[str, Any]) -> d
     trace_actions = [aliases.get(action, action) for action in trace_actions]
     trace_valid = _trace_valid(expected_tool, selected_tools, trace_actions)
     tool_valid = _tool_valid(expected_tool, selected_tools, trace_actions)
+    tool_execution = _tool_execution_status(expected_tool, state)
     route_valid = _route_valid(case, state)
     completion = (answerable and bool(answer.strip()) and not refusal) or ((not answerable) and refusal)
 
@@ -195,6 +208,7 @@ def _score_answer(case: dict[str, Any], answer: str, state: dict[str, Any]) -> d
         "refusal_accuracy": _bool((not answerable and refusal) or (answerable and not refusal)),
         "route_accuracy": _bool(route_valid),
         "tool_selection_accuracy": _bool(tool_valid),
+        "tool_call_success": tool_execution,
             "trace_validity": _bool(trace_valid),
             "structure_compliance": structure_compliance,
             "claim_source_binding": claim_source_binding,
@@ -241,6 +255,20 @@ def _trace_valid(expected_tool: str, selected_tools: list[str], trace_actions: l
 def _tool_valid(expected_tool: str, selected_tools: list[str], trace_actions: list[str]) -> bool:
     expected = [] if not expected_tool or expected_tool == "local_rag" else expected_tool.split("+")
     return set(expected) == set(selected_tools)
+
+
+def _tool_execution_status(expected_tool: str, state: dict[str, Any]) -> float | None:
+    """Return N/A for planned-but-unexecuted offline tools."""
+
+    expected = [] if not expected_tool or expected_tool == "local_rag" else expected_tool.split("+")
+    if not expected:
+        return _bool("local_rag_only" in [item.get("action") for item in state.get("reasoning_trace", [])])
+    if state.get("execution_mode") == "offline":
+        return None
+    results = state.get("research_results", []) or []
+    actions = [str(item.get("action", "")) for item in state.get("reasoning_trace", [])]
+    return _bool(all(tool in actions and any(item.get("source") == tool and not item.get("degraded") for item in results)
+                     for tool in expected))
 
 
 def _route_valid(case: dict[str, Any], state: dict[str, Any]) -> bool:
@@ -366,6 +394,7 @@ def _aggregate(results: list[dict[str, Any]]) -> dict[str, float]:
         "route_accuracy",
         "tool_selection_accuracy",
         "trace_validity",
+        "tool_call_success",
         "structure_compliance",
         "claim_source_binding",
         "latency_seconds",

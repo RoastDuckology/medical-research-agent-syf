@@ -1,0 +1,10 @@
+# Changelog
+
+## Unreleased
+
+- Added the Phase 0 project audit and staged improvement plan.
+- Removed ground-truth label reads from the deterministic end-to-end execution path.
+- Marked planned-but-unexecuted offline external tools as `not_executed` instead of successful calls.
+- Added regression tests for execution/evaluation separation.
+- Kept the planner-only workflow evaluator separate from downstream tool execution metrics.
+
