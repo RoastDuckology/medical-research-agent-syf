@@ -11,7 +11,7 @@
 
 ## Try the Research Studio
 
-克隆仓库并启动本地工作台，面试官无需先配置 API 就可以体验完整演示：
+克隆仓库并启动本地工作台，即可体验完整演示：
 
 ```powershell
 git clone https://github.com/RoastDuckology/medical-research-agent-syf.git
@@ -157,7 +157,6 @@ tests/          单元、集成和浏览器相关契约测试
 - [Evidence protocol](docs/EVIDENCE_AGENT.md)
 - [Research Studio 技术路线](docs/WORKBENCH_TECHNICAL_PLAN.md)
 - [发布验证记录](docs/RELEASE_VERIFICATION.md)
-- [面试讲解](docs/INTERVIEW_GUIDE.md)
 - [安全与部署说明](SECURITY.md)
 
 默认演示使用 `hash` embedding，因此启动快且不依赖模型下载；切换为 `BAAI/bge-small-zh-v1.5` 可启用语义 embedding。
