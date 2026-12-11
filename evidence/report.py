@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from pydantic import ValidationError
 
 from evidence.schema import ReportDraft
+from evidence.verifier import DeterministicEvidenceVerifier
 
 
 def evidence_from_context(built) -> dict[str, dict]:
@@ -43,19 +44,14 @@ def validate_report(text: str, evidence: dict[str, dict]) -> tuple[ReportDraft |
     except (ValidationError, ValueError, TypeError):
         return None, _result(["invalid_report_schema"], 0, 0)
     citation_count = 0
+    claim_verifications: list[dict] = []
+    verifier = DeterministicEvidenceVerifier()
     for index, claim in enumerate(draft.claims):
-        for citation in claim.citations:
-            citation_count += 1
-            record = evidence.get(citation.evidence_id)
-            if record is None:
-                issues.append(f"claim_{index + 1}:unknown_evidence")
-                continue
-            visible = record["visible_text"]
-            if hashlib.sha256(visible.encode()).hexdigest() != record["visible_sha256"]:
-                issues.append(f"claim_{index + 1}:evidence_snapshot_changed")
-            if _normalized(citation.quote) not in _normalized(visible):
-                issues.append(f"claim_{index + 1}:quote_not_in_visible_evidence")
-    return draft, _result(issues, len(draft.claims), citation_count)
+        citation_count += len(claim.citations)
+        verification = verifier.verify(claim.model_dump(), evidence, f"claim-{index + 1}")
+        claim_verifications.append(verification)
+        issues.extend(f"claim_{index + 1}:{item}" for item in verification["issues"])
+    return draft, _result(issues, len(draft.claims), citation_count, claim_verifications)
 
 
 def _normalized(value: str) -> str:
@@ -63,11 +59,11 @@ def _normalized(value: str) -> str:
     return " ".join(value.split())
 
 
-def _result(issues: list[str], claims: int, citations: int) -> dict:
+def _result(issues: list[str], claims: int, citations: int, claim_verifications: list[dict] | None = None) -> dict:
     return {"protocol": "evidence_v1", "passed": not issues, "issues": issues,
             "claim_count": claims, "citation_count": citations,
             "checks": ["report_schema", "visible_evidence_ids", "verbatim_quotes", "snapshot_integrity"],
-            "semantic_status": "not_evaluated"}
+            "semantic_status": "not_evaluated", "claim_verifications": claim_verifications or []}
 
 
 def _text(value) -> str:

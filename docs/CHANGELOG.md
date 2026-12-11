@@ -7,4 +7,4 @@
 - Marked planned-but-unexecuted offline external tools as `not_executed` instead of successful calls.
 - Added regression tests for execution/evaluation separation.
 - Kept the planner-only workflow evaluator separate from downstream tool execution metrics.
-
+- Added a pluggable deterministic claim-evidence verifier; valid citation bindings remain explicitly `not_evaluated` for semantic support.
