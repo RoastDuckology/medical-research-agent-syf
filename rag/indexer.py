@@ -51,6 +51,7 @@ def main() -> None:
     print(f"Vectors added: {stats['added']}")
     print(f"Duplicates skipped: {stats['skipped']}")
     print(f"Stale vectors updated: {stats['updated']}")
+    print(f"Obsolete vectors removed: {stats.get('removed', 0)}")
     print(f"Chroma persist directory: {stats['persist_directory']}")
 
 

@@ -55,7 +55,7 @@ def get_settings() -> Settings:
         os.getenv("EXTRA_MARKDOWN_FILES", "实验进度记录.md")
     )
 
-    return Settings(
+    settings = Settings(
         deepseek_api_key=os.getenv("DEEPSEEK_API_KEY", "").strip(),
         deepseek_base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip(),
         llm_model=os.getenv("LLM_MODEL", "deepseek-chat").strip(),
@@ -65,7 +65,7 @@ def get_settings() -> Settings:
         llm_max_tokens=int(os.getenv("LLM_MAX_TOKENS", "1200")),
         llm_retry_attempts=int(os.getenv("LLM_RETRY_ATTEMPTS", "1")),
         llm_failure_cooldown_seconds=int(os.getenv("LLM_FAILURE_COOLDOWN_SECONDS", "300")),
-        vector_db_path=Path(os.getenv("VECTOR_DB_PATH", "data/vector_db")),
+        vector_db_path=_resolve_path(os.getenv("VECTOR_DB_PATH", "data/vector_db")),
         embedding_model=os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5").strip(),
         chunk_size=int(os.getenv("CHUNK_SIZE", "500")),
         chunk_overlap=int(os.getenv("CHUNK_OVERLAP", "80")),
@@ -73,19 +73,45 @@ def get_settings() -> Settings:
         retrieval_min_score=float(os.getenv("RETRIEVAL_MIN_SCORE", "0")),
         retrieval_domain_guard=_parse_bool(os.getenv("RETRIEVAL_DOMAIN_GUARD", "1")),
         chroma_collection_name=os.getenv("CHROMA_COLLECTION_NAME", "research_logs").strip(),
-        logs_dir=Path(os.getenv("LOGS_DIR", "data/logs")),
+        logs_dir=_resolve_path(os.getenv("LOGS_DIR", "data/logs")),
         extra_markdown_files=extra_markdown_files,
-        paper_notes_dir=Path(os.getenv("PAPER_NOTES_DIR", "data/paper_notes")),
-        papers_dir=Path(os.getenv("PAPERS_DIR", "data/papers")),
-        paper_text_dir=Path(os.getenv("PAPER_TEXT_DIR", "data/paper_text")),
+        paper_notes_dir=_resolve_path(os.getenv("PAPER_NOTES_DIR", "data/paper_notes")),
+        papers_dir=_resolve_path(os.getenv("PAPERS_DIR", "data/papers")),
+        paper_text_dir=_resolve_path(os.getenv("PAPER_TEXT_DIR", "data/paper_text")),
         enable_pdf_ingestion=_parse_bool(os.getenv("ENABLE_PDF_INGESTION", "1")),
-        memory_db_path=Path(os.getenv("MEMORY_DB_PATH", "data/memory/agent_memory.sqlite3")),
+        memory_db_path=_resolve_path(os.getenv("MEMORY_DB_PATH", "data/memory/agent_memory.sqlite3")),
         github_token=os.getenv("GITHUB_TOKEN", "").strip(),
         arxiv_max_results=int(os.getenv("ARXIV_MAX_RESULTS", "5")),
         github_max_results=int(os.getenv("GITHUB_MAX_RESULTS", "5")),
         request_timeout=int(os.getenv("REQUEST_TIMEOUT", "20")),
         context_budget_tokens=int(os.getenv("CONTEXT_BUDGET_TOKENS", "2800")),
     )
+    _validate_settings(settings)
+    return settings
+
+
+def _resolve_path(value: str) -> Path:
+    """Resolve relative data paths from the repository root, not the shell cwd."""
+
+    path = Path(value).expanduser()
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
+def _validate_settings(settings: Settings) -> None:
+    """Reject invalid resource limits before a run mutates local state."""
+
+    if settings.chunk_size <= 0:
+        raise ValueError("CHUNK_SIZE must be positive")
+    if settings.chunk_overlap < 0 or settings.chunk_overlap >= settings.chunk_size:
+        raise ValueError("CHUNK_OVERLAP must be >= 0 and smaller than CHUNK_SIZE")
+    if settings.retrieval_top_k <= 0:
+        raise ValueError("RETRIEVAL_TOP_K must be positive")
+    if settings.request_timeout <= 0:
+        raise ValueError("REQUEST_TIMEOUT must be positive")
+    if settings.context_budget_tokens <= 0:
+        raise ValueError("CONTEXT_BUDGET_TOKENS must be positive")
+    if settings.llm_max_tokens <= 0:
+        raise ValueError("LLM_MAX_TOKENS must be positive")
 
 
 def _parse_path_list(value: str) -> tuple[Path, ...]:
@@ -95,7 +121,7 @@ def _parse_path_list(value: str) -> tuple[Path, ...]:
     for raw_path in value.split(";"):
         normalized = raw_path.strip().strip('"')
         if normalized:
-            paths.append(Path(normalized))
+            paths.append(_resolve_path(normalized))
     return tuple(paths)
 
 

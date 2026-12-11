@@ -40,9 +40,9 @@ Results:
 | AUD-004 | Evidence | Structured evidence IDs, source metadata, hashes, and citation binding already exist. A pluggable deterministic claim-evidence verifier is now present; semantic verification remains separate. | P0 | Partially resolved |
 | AUD-005 | Evidence | The reflection path records semantic verification status, but the current protocol needs explicit `supported`, `contradicted`, `insufficient`, `not_evaluated`, and `verification_error` states. | P0 | Open |
 | AUD-006 | Agent modes | Fixed, ReAct, and Planned paths share some state and tooling, but routing, planning dependencies, and autonomous execution are implemented in separate paths that need a common result contract. | P1 | Open |
-| AUD-007 | Retrieval | The pipeline already combines dense and lexical retrieval and supports reranking. Incremental index manifests, obsolete-chunk cleanup, and atomic index commits require dedicated regression coverage. | P1 | Open |
+| AUD-007 | Retrieval | The pipeline already combines dense and lexical retrieval and supports reranking. Source-slot synchronization now removes deleted or obsolete chunks; atomic manifest commits still require follow-up work. | P1 | Partially resolved |
 | AUD-008 | Runtime | Tool traces now reuse the shared execution envelope in the standard research node; degraded-result semantics still need end-to-end validation. | P1 | Partially resolved |
-| AUD-009 | Reproducibility | The repository declares the required checkpoint and HNSW dependencies, but the active environment does not have them installed. Environment setup must be separated from code failures in future reports. | P1 | Open |
+| AUD-009 | Reproducibility | The repository declares the required checkpoint and HNSW dependencies, but the active environment does not have them installed. Relative data paths are now project-rooted; environment setup must still be separated from code failures. | P1 | Partially resolved |
 | AUD-010 | Release hygiene | The nested untracked repository copy can break test discovery and could be accidentally staged from the public repository directory. | P0 | Open |
 
 ## Existing Strengths

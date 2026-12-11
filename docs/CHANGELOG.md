@@ -9,3 +9,5 @@
 - Kept the planner-only workflow evaluator separate from downstream tool execution metrics.
 - Added a pluggable deterministic claim-evidence verifier; valid citation bindings remain explicitly `not_evaluated` for semantic support.
 - Reused the shared tool execution envelope in the standard research node so fixed and autonomous traces expose compatible status fields.
+- Made Chroma indexing synchronize deleted and modified source slots instead of only appending or replacing individual chunks.
+- Anchored relative data paths to the project root and added validation for core resource limits.

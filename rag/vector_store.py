@@ -63,44 +63,40 @@ def _document_id(document: Document) -> str:
 
 
 def index_documents(documents: list[Document]) -> dict[str, Any]:
-    """Index document chunks into Chroma with simple duplicate handling."""
+    """Synchronize document chunks into Chroma by stable source slots."""
 
     vector_store = create_or_load_vector_store()
     added = 0
     skipped = 0
     updated = 0
+    removed = 0
+
+    existing = vector_store.get(include=["metadatas"])
+    existing_ids = list(existing.get("ids", []))
+    existing_metadatas = list(existing.get("metadatas", []))
+    existing_by_slot: dict[tuple[str, str, str, str], list[tuple[str, dict]]] = {}
+    for existing_id, metadata in zip(existing_ids, existing_metadatas):
+        metadata = metadata or {}
+        slot = _document_slot(metadata)
+        existing_by_slot.setdefault(slot, []).append((existing_id, metadata))
+
+    current_slots: set[tuple[str, str, str, str]] = set()
+    current_sources: set[str] = set()
 
     for document in documents:
         content_digest = _content_hash(document.page_content)
         document.metadata["content_hash"] = content_digest
         document_id = _document_id(document)
-        source = str(document.metadata.get("source", ""))
-        chunk_index = document.metadata.get("chunk_index")
-        page_start = document.metadata.get("page_start", "")
-        page_end = document.metadata.get("page_end", "")
-
-        existing = vector_store.get(where={"source": source}, include=["metadatas"])
-        existing_ids = existing.get("ids", [])
-        existing_metadatas = existing.get("metadatas", [])
-
-        duplicate_found = False
-        stale_ids: list[str] = []
-        for existing_id, metadata in zip(existing_ids, existing_metadatas):
-            if metadata.get("chunk_index") != chunk_index:
-                continue
-            if metadata.get("page_start", "") != page_start:
-                continue
-            if metadata.get("page_end", "") != page_end:
-                continue
-            if metadata.get("content_hash") == content_digest:
-                duplicate_found = True
-                break
-            stale_ids.append(existing_id)
-
-        if duplicate_found:
+        slot = _document_slot(document.metadata)
+        current_slots.add(slot)
+        current_sources.add(slot[0])
+        slot_records = existing_by_slot.get(slot, [])
+        matching = [item for item in slot_records if item[1].get("content_hash") == content_digest]
+        if matching:
             skipped += 1
             continue
 
+        stale_ids = [existing_id for existing_id, _ in slot_records]
         if stale_ids:
             vector_store.delete(ids=stale_ids)
             updated += len(stale_ids)
@@ -108,12 +104,35 @@ def index_documents(documents: list[Document]) -> dict[str, Any]:
         vector_store.add_documents([document], ids=[document_id])
         added += 1
 
+    stale_ids = []
+    for slot, records in existing_by_slot.items():
+        source = slot[0]
+        if source in current_sources and slot not in current_slots:
+            stale_ids.extend(existing_id for existing_id, _ in records)
+        elif source and source not in current_sources:
+            stale_ids.extend(existing_id for existing_id, _ in records)
+    if stale_ids:
+        vector_store.delete(ids=stale_ids)
+        removed = len(stale_ids)
+
     return {
         "added": added,
         "skipped": skipped,
         "updated": updated,
+        "removed": removed,
         "persist_directory": str(get_settings().vector_db_path),
     }
+
+
+def _document_slot(metadata: dict[str, Any]) -> tuple[str, str, str, str]:
+    """Return the stable location key used for incremental synchronization."""
+
+    return (
+        str(metadata.get("source", "")),
+        str(metadata.get("page_start", "")),
+        str(metadata.get("page_end", "")),
+        str(metadata.get("chunk_index", "")),
+    )
 
 
 def reset_vector_store() -> None:
