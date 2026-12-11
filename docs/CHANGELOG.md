@@ -11,3 +11,4 @@
 - Reused the shared tool execution envelope in the standard research node so fixed and autonomous traces expose compatible status fields.
 - Made Chroma indexing synchronize deleted and modified source slots instead of only appending or replacing individual chunks.
 - Anchored relative data paths to the project root and added validation for core resource limits.
+- Added a normalized `run_status` for fixed and autonomous workflow results.

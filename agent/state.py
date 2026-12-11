@@ -48,6 +48,7 @@ class ResearchState(TypedDict, total=False):
     runtime: dict
     review: dict
     run_metrics: dict
+    run_status: str
     report_draft: dict
     evidence_records: dict[str, dict]
     citation_validation: dict

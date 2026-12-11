@@ -8,6 +8,7 @@ import os
 
 from agent.graph import build_graph
 from agent.state import ResearchState
+from agent.status import derive_run_status
 
 
 def invoke(state: ResearchState, *, mode: str | None = None, run_id: str | None = None, resume: bool = False) -> ResearchState:
@@ -16,9 +17,13 @@ def invoke(state: ResearchState, *, mode: str | None = None, run_id: str | None 
     selected = resolve_mode(state, mode)
     if resume or selected != "fixed":
         from agent.autonomy.runner import invoke_run
-        return invoke_run({**state, "execution_mode": selected}, run_id=run_id, resume=resume)
+        result = invoke_run({**state, "execution_mode": selected}, run_id=run_id, resume=resume)
+        result["run_status"] = derive_run_status(result)
+        return result
     graph = build_graph()
-    return graph.invoke(state)
+    result = graph.invoke(state)
+    result["run_status"] = derive_run_status(result)
+    return result
 
 
 def stream_updates(state: ResearchState, *, mode: str | None = None, run_id: str | None = None,
@@ -28,7 +33,11 @@ def stream_updates(state: ResearchState, *, mode: str | None = None, run_id: str
     selected = resolve_mode(state, mode)
     if resume or selected != "fixed":
         from agent.autonomy.runner import stream_run
-        yield from stream_run({**state, "execution_mode": selected}, run_id=run_id, resume=resume)
+        for node_name, update, current_state in stream_run(
+            {**state, "execution_mode": selected}, run_id=run_id, resume=resume
+        ):
+            current_state["run_status"] = derive_run_status(current_state)
+            yield node_name, update, current_state
         return
     graph = build_graph()
     current_state: ResearchState = dict(state)
@@ -36,6 +45,7 @@ def stream_updates(state: ResearchState, *, mode: str | None = None, run_id: str
         for node_name, update in chunk.items():
             if isinstance(update, dict):
                 current_state.update(update)
+                current_state["run_status"] = derive_run_status(current_state)
                 yield node_name, update, current_state
 
 
