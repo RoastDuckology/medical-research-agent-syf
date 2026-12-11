@@ -8,3 +8,4 @@
 - Added regression tests for execution/evaluation separation.
 - Kept the planner-only workflow evaluator separate from downstream tool execution metrics.
 - Added a pluggable deterministic claim-evidence verifier; valid citation bindings remain explicitly `not_evaluated` for semantic support.
+- Reused the shared tool execution envelope in the standard research node so fixed and autonomous traces expose compatible status fields.

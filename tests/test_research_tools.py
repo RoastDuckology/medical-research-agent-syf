@@ -99,3 +99,25 @@ def test_research_node_updates_research_results(monkeypatch):
 
     assert "research_results" in update
     assert len(update["research_results"]) == 2
+
+
+def test_research_node_records_normalized_tool_status(monkeypatch):
+    class FakeTool:
+        name = "arxiv"
+
+        def run(self, **kwargs):
+            return [{"type": "paper", "source": "arxiv", "title": "StereoVLA"}]
+
+    class FakeRegistry:
+        def get(self, name):
+            assert name == "arxiv"
+            return FakeTool()
+
+    monkeypatch.setattr(research_node_module, "create_default_tool_registry", lambda: FakeRegistry())
+    update = research_node_module.research_node({"query": "StereoVLA", "selected_tools": ["arxiv"]})
+
+    trace = update["reasoning_trace"][0]
+    assert trace["status"] == "success"
+    assert trace["attempts"] == 1
+    assert trace["retryable"] is False
+    assert trace["latency_seconds"] >= 0

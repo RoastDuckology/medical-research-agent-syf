@@ -1,7 +1,7 @@
 """ReAct-style research node that selects and calls external tools."""
 
 from agent.state import ResearchState
-from tools.base import ToolPermanentError, ToolTransientError
+from tools.execution import execute_tool
 from tools.registry import create_default_tool_registry
 
 
@@ -61,30 +61,25 @@ def research_node(state: ResearchState) -> dict:
             {
                 "thought": f"Use {tool_name} because the plan selected it for this query.",
                 "action": tool_name,
-                "observation": f"{len(tool_results)} results returned. {tool_trace}",
+                "status": tool_trace["status"],
+                "attempts": tool_trace["attempts"],
+                "retryable": tool_trace["retryable"],
+                "latency_seconds": tool_trace["latency_seconds"],
+                "error": tool_trace["error"],
+                "observation": f"{len(tool_results)} results returned.",
             }
         )
 
     return {"research_results": results, "reasoning_trace": trace}
 
 
-def _run_tool_with_recovery(tool, query: str) -> tuple[list[dict], str]:
-    """Execute a tool with one retry and a deterministic degraded result."""
+def _run_tool_with_recovery(tool, query: str) -> tuple[list[dict], dict]:
+    """Execute a tool through the shared bounded recovery envelope."""
 
-    try:
-        return tool.run(query=query), "status=ok"
-    except ToolTransientError as exc:
-        try:
-            retry_results = tool.run(query=query)
-            return retry_results, f"status=recovered_after_retry; error={exc}"
-        except Exception as retry_exc:
-            return [_degraded_result(tool.name, query, str(retry_exc))], (
-                f"status=degraded_after_retry; error={retry_exc}"
-            )
-    except ToolPermanentError as exc:
-        return [_degraded_result(tool.name, query, str(exc))], f"status=degraded_no_retry; error={exc}"
-    except Exception as exc:
-        return [_degraded_result(tool.name, query, str(exc))], f"status=degraded_unknown; error={exc}"
+    envelope = execute_tool(tool, {"query": query}, max_attempts=2)
+    if envelope["status"] in {"transient_error", "permanent_error", "budget_exhausted"}:
+        envelope["data"] = [_degraded_result(tool.name, query, envelope["error"])]
+    return envelope["data"], envelope
 
 
 def _degraded_result(tool_name: str, query: str, error: str) -> dict:

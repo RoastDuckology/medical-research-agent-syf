@@ -41,7 +41,7 @@ Results:
 | AUD-005 | Evidence | The reflection path records semantic verification status, but the current protocol needs explicit `supported`, `contradicted`, `insufficient`, `not_evaluated`, and `verification_error` states. | P0 | Open |
 | AUD-006 | Agent modes | Fixed, ReAct, and Planned paths share some state and tooling, but routing, planning dependencies, and autonomous execution are implemented in separate paths that need a common result contract. | P1 | Open |
 | AUD-007 | Retrieval | The pipeline already combines dense and lexical retrieval and supports reranking. Incremental index manifests, obsolete-chunk cleanup, and atomic index commits require dedicated regression coverage. | P1 | Open |
-| AUD-008 | Runtime | Tool traces contain status and timing fields in the autonomous path, while fixed-mode and degraded tool results need the same normalized envelope. | P1 | Open |
+| AUD-008 | Runtime | Tool traces now reuse the shared execution envelope in the standard research node; degraded-result semantics still need end-to-end validation. | P1 | Partially resolved |
 | AUD-009 | Reproducibility | The repository declares the required checkpoint and HNSW dependencies, but the active environment does not have them installed. Environment setup must be separated from code failures in future reports. | P1 | Open |
 | AUD-010 | Release hygiene | The nested untracked repository copy can break test discovery and could be accidentally staged from the public repository directory. | P0 | Open |
 
