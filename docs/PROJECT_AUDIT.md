@@ -9,7 +9,7 @@ Audit commit: `6208c38`
 ## Working Tree
 
 - The public repository is on `main` and tracks `origin/main`.
-- The public repository has an untracked nested directory named `medical-research-agent-syf/`. It appears to be another repository copy and must not be included in a public commit.
+- The previously observed untracked nested directory `medical-research-agent-syf/` was an independent duplicate repository copy. It was removed during the follow-up cleanup and is no longer part of the working tree.
 - `.env` is not tracked. `.env.example` is tracked.
 - No existing tracked interview-oriented documentation was found after the previous cleanup.
 
@@ -27,8 +27,8 @@ Results:
 - Python compilation passed.
 - Targeted baseline: 18 passed, 2 failed.
 - The two failures occur when Chroma initializes its local HNSW backend because `hnswlib` is missing from the active interpreter.
-- A full `pytest -q` run is currently invalid because the untracked nested copy creates duplicate test-module collection conflicts. It also exposes the missing `langgraph-checkpoint-sqlite` package in the active interpreter.
-- The declared test requirements already include `langgraph-checkpoint-sqlite` and the Windows-specific `chroma-hnswlib` dependency. The current environment has not been provisioned from those requirements.
+- The historical full-suite baseline was invalidated by the duplicate nested copy and a missing `langgraph-checkpoint-sqlite` package. The nested copy has since been removed and the checkpoint dependency has been installed; a fresh full-suite result should be used for the current baseline.
+- The declared test requirements include `langgraph-checkpoint-sqlite` and the Windows-specific `chroma-hnswlib` dependency. The active environment is now provisioned with the checkpoint package and the compatible Windows HNSW extension.
 
 ## Confirmed Findings
 
@@ -42,8 +42,8 @@ Results:
 | AUD-006 | Agent modes | Fixed, ReAct, and Planned paths now expose a normalized `run_status`; routing and planning dependencies still need broader cross-mode comparison. | P1 | Partially resolved |
 | AUD-007 | Retrieval | The pipeline already combines dense and lexical retrieval and supports reranking. Source-slot synchronization now removes deleted or obsolete chunks; atomic manifest commits still require follow-up work. | P1 | Partially resolved |
 | AUD-008 | Runtime | Tool traces now reuse the shared execution envelope in the standard research node; degraded-result semantics still need end-to-end validation. | P1 | Partially resolved |
-| AUD-009 | Reproducibility | The repository declares the required checkpoint and HNSW dependencies, but the active environment does not have them installed. Relative data paths are now project-rooted; environment setup must still be separated from code failures. | P1 | Partially resolved |
-| AUD-010 | Release hygiene | The nested untracked repository copy can break test discovery and could be accidentally staged from the public repository directory. | P0 | Open |
+| AUD-009 | Reproducibility | The repository declares the required checkpoint and HNSW dependencies. Relative data paths are project-rooted; clean-environment provisioning should still be verified separately from code tests. | P1 | Partially resolved |
+| AUD-010 | Release hygiene | The nested untracked repository copy could break test discovery and could be accidentally staged from the public repository directory. | P0 | Resolved: duplicate copy removed |
 
 ## Existing Strengths
 
