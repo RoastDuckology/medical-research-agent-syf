@@ -1,42 +1,50 @@
 # Medical AI Research Assistant Agent
 
-**Evidence-first research, from source material to a traceable report.**
+**Evidence-first research workspace for medical AI and computer vision.**
 
-面向医疗 AI / 计算机视觉研究的个人科研助手。基于 LangGraph 组织研究流程，
-融合本地资料检索、arXiv / GitHub 搜索和 OpenAI 协议兼容的 DeepSeek 模型。
-不是自动科研系统，也不用于临床诊断或医疗决策。
+面向研究人员的科研助手：从个人资料和论文中检索证据，调用 arXiv / GitHub 研究工具，
+再生成带有来源绑定的结构化研究报告。
 
-![Research Studio：合成数据演示的真实截图](docs/screenshots/research-studio.png)
+[![Tests](https://github.com/RoastDuckology/medical-research-agent-syf/actions/workflows/tests.yml/badge.svg)](https://github.com/RoastDuckology/medical-research-agent-syf/actions/workflows/tests.yml)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![LangGraph](https://img.shields.io/badge/Workflow-LangGraph-1C3C3C)](https://github.com/langchain-ai/langgraph)
 
-## Try It Locally
+## Try the Research Studio
 
-Python 3.11–3.12 recommended. Windows PowerShell:
+克隆仓库并启动本地工作台，面试官无需先配置 API 就可以体验完整演示：
 
 ```powershell
 git clone https://github.com/RoastDuckology/medical-research-agent-syf.git
 cd medical-research-agent-syf
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m pip install -r requirements-demo.txt
 .\.venv\Scripts\python.exe -m web_demo --port 8767
 ```
 
-打开 **http://127.0.0.1:8767**。已有 `.env` 时不要覆盖。
-Linux/macOS 将 Python 路径替换为 `.venv/bin/python`。
-纯演示只需安装 `requirements-demo.txt`，不需要密钥或 embedding 下载。
+打开 [http://127.0.0.1:8767](http://127.0.0.1:8767)。首页会自动运行一组合成科研资料案例，展示：
 
-| 模式 | 实际行为 |
-| --- | --- |
-| 演示 | SQLite FTS5 检索六份合成资料，组装预编写结论，复用真实引用校验器；不调用 LLM |
-| DeepSeek | 独立进程运行现有 LangGraph / Chroma / Tools / LLM，每次使用隔离的合成资料索引 |
+- 研究问题与案例入口；
+- SQLite FTS5 知识库检索；
+- 结论—来源 Provenance Map；
+- 引用原文高亮和实验指标图表；
+- LangGraph 执行事件；
+- 证据浏览、运行历史和 Markdown 报告下载。
 
-首次打开自动展示一个**免费合成案例**，不自动调用真实 API。
-网页包含结论—来源关系图、引用原文高亮、合成实验图表、知识库浏览、执行事件、
-会话历史和 Markdown 下载。它不是预渲染截图。
+![Research Studio](docs/screenshots/research-studio.png)
 
-## Configure DeepSeek
+演示资料围绕 Stereo Vision、Medical Vision 和 World Model 构造，包含正向结果、遮挡反例和证据不足场景。
+它们用于展示系统交互与证据协议，不需要密钥，也不会访问本地私人资料。
 
-仅在本地 `.env` 填入配置，不要提交密钥：
+## Run the Real Agent
+
+安装完整依赖：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+在项目根目录 `.env` 中填入模型服务配置：
 
 ```dotenv
 DEEPSEEK_API_KEY=your-key
@@ -45,96 +53,125 @@ LLM_MODEL=deepseek-flash
 LLM_FALLBACK_MODELS=
 ```
 
-第三方服务必须使用供应商的 **OpenAI 协议 URL 与确切模型名称**；并非所有兼容服务都支持工具调用。
-配置后重启服务，选择网页中的 DeepSeek，勾选费用与数据发送确认，再开始研究。
-真实运行会发送问题、选中的合成资料和外部搜索结果给模型服务商。
+第三方服务使用其 OpenAI 协议地址和确切模型名称。配置后重新启动工作台，切换到 DeepSeek，
+确认调用后即可运行真实 LangGraph Agent。
 
 ```powershell
 .\.venv\Scripts\python.exe app.py --check
 .\.venv\Scripts\python.exe app.py --check-api
-.\.venv\Scripts\python.exe app.py --mode planned --query "总结本地 StereoVLA 实验记录，并说明证据限制"
+.\.venv\Scripts\python.exe -m web_demo --port 8767
 ```
 
-`--check` 不访问网络。`--check-api` 最多发送三次小型付费请求，测试 JSON 和原生工具调用。
-真实 API 的兼容性、余额、可用性和答案质量需要使用者实际验证。
+工作台的 DeepSeek 模式会调用现有 LangGraph、本地 RAG、Research Tool Registry 和证据报告层；
+前端只接收公开执行事件、已选证据和校验后的报告。
 
-## Engineering Highlights
+## What It Demonstrates
 
-- **Bounded Agent execution**：fixed / react / planned 三种模式，有限重规划、修订、调用预算与无进展保护。
-- **Retrieval**：Markdown / PDF、Chroma、稠密与词法检索融合、可选 CrossEncoder。
-- **Evidence protocol**：结构化 claims，引用 ID、可见证据快照、逐字摘录校验与来源渲染。
-- **Recovery and observability**：CLI 自主运行有 SQLite checkpoint、执行轨迹和请求级 token 用量；未知用量不伪装成零。
-- **LLM transport**：统一文本生成 / Tool Calling 调用层、有限重试、显式模型回退与脱敏错误。
-- **Web isolation**：每次真实网页运行使用独立进程和临时数据目录，单任务并发、300 秒总超时，断连或取消时终止进程。
+### Agent workflow
 
-默认公开配置使用 `hash` embedding，适合无需下载模型的运行验证，**不是神经语义 embedding**。
-需要语义检索时将 `EMBEDDING_MODEL` 改为 `BAAI/bge-small-zh-v1.5` 或兼容本地模型。
-首次下载需要网络；修改 embedding 后必须重建对应索引。
+固定研究流程、ReAct 和计划式执行均由 LangGraph StateGraph 组织，支持有限重规划、报告修订、
+调用预算、超时、重复动作保护和 SQLite checkpoint 恢复。
+
+### Hybrid research retrieval
+
+Markdown / PDF loader、文本切分、Chroma 向量检索、BM25 词法检索、RRF 融合、查询扩展和可选 CrossEncoder 重排共同构成研究资料检索链路。
+
+### Tool calling
+
+统一 Tool Interface 和 Registry 管理 arXiv、GitHub 以及本地知识库工具。外部搜索结果会带有来源元数据，
+并进入同一份上下文和报告证据协议。
+
+### Evidence-aware reports
+
+报告由结构化 claims、citation、quote、uncertainty、limitations 和 next steps 组成。程序会校验：
+
+1. 引用的 evidence ID 是否存在；
+2. quote 是否来自模型实际可见的证据片段；
+3. 证据快照是否发生变化；
+4. 通过校验的引用如何渲染为来源。
+
+这让报告可以从结论跳回原文，而不是只返回一段无法追溯的聊天文本。
+
+### LLM transport and observability
+
+文本生成与 Native Tool Calling 共用 HTTP transport，记录实际模型、请求 ID、finish reason、重试、
+延迟和 token usage，并支持显式模型回退。运行轨迹记录节点、工具动作、预算消耗和报告校验结果。
 
 ## Architecture
 
 ```text
 Research Studio / CLI
-        |
-        +-- Synthetic demo -> SQLite FTS5 -> authored claims
-        |
-        +-- Live web worker / CLI -> existing LangGraph Workflow
+          |
+          +-- Demo mode -> SQLite FTS5 -> synthetic evidence report
+          |
+          +-- Live mode -> isolated worker -> LangGraph Workflow
                                       |
-                       Local RAG + Research Tool Registry
+                         Planner / Memory / RAG / Research
                                       |
-                             LLM structured draft
+                              Tool Registry
+                            /       |       \\
+                       Chroma    arXiv    GitHub
                                       |
-                   Evidence binding checks + bounded review
+                            Context + Evidence IDs
                                       |
-                        Report + selected evidence + events
+                             DeepSeek structured draft
+                                      |
+                         Binding checks + bounded review
+                                      |
+                         Report + sources + run events
 ```
 
-网页仅投影报告、证据和公开执行事件；不把完整 State、私有模型消息或原始供应商异常返回浏览器。
-网页临时 checkpoint 会随任务清理，不提供跨网页会话的断点恢复；CLI 保留持久化恢复能力。
+代码入口：
 
-- [Agent 架构](AUTONOMOUS_AGENT.md)
-- [证据协议与限制](docs/EVIDENCE_AGENT.md)
-- [工作台设计、技术路线与开源参考](docs/WORKBENCH_TECHNICAL_PLAN.md)
-- [面试讲解](docs/INTERVIEW_GUIDE.md)
-- [移动端截图](docs/screenshots/research-studio-mobile.png)
+```text
+agent/          State、LangGraph workflow、autonomous runtime
+rag/            Loader、splitter、embedding、Chroma、retriever
+tools/          Tool interface、registry、arXiv、GitHub
+llm/            Provider、HTTP transport、diagnostics
+evidence/       Claim schema、citation binding、report renderer
+context/        Context packet、预算选择和压缩
+memory/         SQLite interaction memory
+web_demo/       Research Studio、合成语料、隔离 live worker
+evaluation/     RAG、workflow、evidence 和模式评测入口
+tests/          单元、集成和浏览器相关契约测试
+```
 
 ## Verification
 
 ```powershell
-python -m pip install -r requirements-test.txt
-python -m pytest tests -q
-python -m evaluation.evaluate_evidence_protocol
+.\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
+.\.venv\Scripts\python.exe -m pytest tests -q
+.\.venv\Scripts\python.exe -m evaluation.evaluate_evidence_protocol
+.\.venv\Scripts\python.exe scripts/audit_release.py
 ```
 
-测试包含真实 HTTP → 子进程 → Chroma → 固定 LangGraph → 脚本化供应商 → 证据报告的集成链路。
-另有自主图与修订测试。**脚本化供应商通过，不代表真实 DeepSeek 质量通过。**
-结构探针不等于语义正确率；引用原文存在也不等于原文支持结论。
-浏览器验收脚本：`python scripts/check_web_demo.py --channel chrome`，需另装 Playwright。
+当前测试覆盖本地 HTTP → 隔离进程 → Chroma → LangGraph → 脚本化 OpenAI 协议服务 → 证据报告的集成链路，
+以及 worker 超时清理、请求来源检查、报告投影、引用校验和浏览器交互。
+运行 `scripts/check_web_demo.py --channel chrome` 可验收桌面、手机和窄屏布局。
 
-## Project Structure
+脚本化供应商用于验证工程链路；配置真实 API 后，`app.py --check-api` 用合成请求检查 JSON 和工具调用能力。
 
-```text
-agent/          LangGraph state, nodes, autonomous runtime
-rag/            loaders, chunking, embeddings, retrieval
-tools/          registry, arXiv and GitHub adapters
-llm/            provider, transport, diagnostics
-evidence/       claim schema, binding checks, rendering
-context/        context packets and budget selection
-memory/         local interaction memory
-web_demo/       isolated web service, worker, UI, synthetic corpus
-tests/          deterministic tests and integration tests
-evaluation/     evaluation entry points
-```
+## Project Notes
 
-## Safety and Deployment
+- [Agent 架构与执行模式](AUTONOMOUS_AGENT.md)
+- [Evidence protocol](docs/EVIDENCE_AGENT.md)
+- [Research Studio 技术路线](docs/WORKBENCH_TECHNICAL_PLAN.md)
+- [发布验证记录](docs/RELEASE_VERIFICATION.md)
+- [面试讲解](docs/INTERVIEW_GUIDE.md)
+- [安全与部署说明](SECURITY.md)
 
-默认只监听 `127.0.0.1`，适合本地体验与面试演示。代码公开不等于服务已上线。
-**不要直接把此开发服务暴露到公网**：多人部署还需 HTTPS、账户鉴权、全局费用额度、
-跨进程限流及数据保留策略。当前来源检查和单进程锁不替代这些措施。
-项目不附带 API Key、真实实验日志、患者数据、生产向量库或开发机运行记录。
-详见 [SECURITY.md](SECURITY.md)。
+默认演示使用 `hash` embedding，因此启动快且不依赖模型下载；切换为 `BAAI/bge-small-zh-v1.5` 可启用语义 embedding。
+修改 embedding 后请使用新的向量目录重建索引。
 
-## Future Work
+## Roadmap
 
-依赖约束任务调度、证据充分性检查、版本化索引同步、人工确认记忆，以及公平的模式消融评测。
-这些是未来计划，不是当前系统已完成的能力。
+- 证据充分性与冲突证据判断；
+- 依赖约束任务调度和受控并行；
+- 版本化知识库同步；
+- 人工确认后的长期研究记忆；
+- 有标注数据支撑的模式消融评测；
+- 需要时接入 MCP 互操作层。
+
+## License
+
+MIT
